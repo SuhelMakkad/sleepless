@@ -1,8 +1,8 @@
 import AppIntents
 
 /// Turns `pmset disablesleep` on or off for the desktop widget and the Control Center
-/// control. It isn't offered to Shortcuts or Spotlight, so only those two can run it,
-/// and only while the Mac is unlocked.
+/// control. It isn't listed in Shortcuts or Spotlight, and it only runs while the Mac
+/// is unlocked.
 ///
 /// The widget extension is sandboxed and can't run `sudo` or show the administrator
 /// dialog, so the intent only ever runs in the Sleepless app, which does the change.
@@ -12,7 +12,7 @@ struct SetSleepPreventedIntent: SetValueIntent {
     static let description = IntentDescription("Keeps your Mac awake, even with the lid closed, or lets it sleep again.")
     static let allowedExecutionTargets: IntentExecutionTargets = .main
     static let isDiscoverable = false
-    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     @Parameter(title: "Prevent Sleep")
     var value: Bool

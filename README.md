@@ -64,7 +64,7 @@ sudo /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -license acce
 brew install xcodegen
 ```
 
-Pick your team once so Xcode creates your signing certificate: run `make xcode-project`, open `Sleepless.xcodeproj`, select the **Sleepless** target, and choose your team under **Signing & Capabilities**. From then on the build reads the Team ID from that certificate. If you have certificates for more than one team, set `DEVELOPMENT_TEAM` to the Team ID to sign with. Then:
+Pick your team once so Xcode creates your signing certificate: run `make xcode-project`, open `Sleepless.xcodeproj`, select the **Sleepless** target, and choose your team under **Signing & Capabilities**. From then on the build reads the Team ID from that signing certificate. If you have valid certificates for more than one team, set `DEVELOPMENT_TEAM` to the Team ID to sign with. Then:
 
 ```bash
 make install-widgets
@@ -79,7 +79,7 @@ To add them:
 
 ### How they work
 
-The widget extension is sandboxed, so it can't run `pmset` or `sudo`. It only reads the live value from `IOPMrootDomain`, like the menu bar item. Clicking the widget or the control runs an App Intent that macOS delivers to the Sleepless app itself (`allowedExecutionTargets = .main`), and the app changes the setting exactly as its menu does: with the administrator dialog, or without a prompt if **Don’t Ask for Password** is on. As with the menu, macOS may remember the administrator authorization for a few minutes. The intent isn't offered to Shortcuts or Spotlight, and macOS only runs it while your Mac is unlocked.
+The widget extension is sandboxed, so it can't run `pmset` or `sudo`. It only reads the live value from `IOPMrootDomain`, like the menu bar item. Clicking the widget or the control runs an App Intent that macOS delivers to the Sleepless app itself (`allowedExecutionTargets = .main`), and the app changes the setting exactly as its menu does: with the administrator dialog, or without a prompt if **Don’t Ask for Password** is on. As with the menu, macOS may remember the administrator authorization for a few minutes. The intent isn't listed in Shortcuts or Spotlight, and macOS only runs it while your Mac is unlocked.
 
 If Sleepless isn't running, macOS starts it in the background to run the intent. Afterwards macOS asks the app to quit once it's idle; Sleepless declines that request and stays in the menu bar, but any other quit works as before.
 
@@ -109,4 +109,4 @@ make run
 
 The toggle logic lives in the `SleeplessCore` library, separate from the AppKit UI in `Sleepless`.
 
-The widget build is an Xcode project generated from `project.yml` (`make xcode-project`); it isn't checked in, so regenerate it after adding files. It compiles the same `Sleepless` sources with the `WIDGETS` flag, plus `Sources/SleeplessIntents` (the App Intent, shared by the app and the extension) and `Sources/SleeplessWidgets` (the extension), and links `SleeplessCore` from the Swift package. `make build-widgets` builds it into `build/Sleepless.app` without installing. `make build` and `make test` don't touch any of it and still need only the Command Line Tools.
+The widget build is an Xcode project generated from `project.yml` (`make xcode-project`); it isn't checked in, so regenerate it after adding files. It compiles the same `Sleepless` sources with the `WIDGETS` flag, plus `Sources/SleeplessIntents` (the App Intent, shared by the app and the extension) and `Sources/SleeplessWidgets` (the extension), and links `SleeplessCore` from the Swift package. `make build-widgets` builds it into `build/Widgets/Sleepless.app` without installing. `make build` and `make test` don't touch any of it and still need only the Command Line Tools.
