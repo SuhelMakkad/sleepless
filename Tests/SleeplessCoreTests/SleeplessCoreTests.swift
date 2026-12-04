@@ -210,12 +210,12 @@ struct WidgetBuildTests {
         #expect(project.contains("PRODUCT_BUNDLE_IDENTIFIER: \(bundleID).widgets\n"))
     }
 
-    @Test func buildScriptParses() {
+    @Test func buildScriptParses() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = ["-n", root.appendingPathComponent("scripts/build-xcode.sh").path]
 
-        #expect((try? process.run()) != nil)
+        try process.run()
         process.waitUntilExit()
 
         #expect(process.terminationStatus == 0)
