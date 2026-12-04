@@ -13,8 +13,14 @@ enum AdministratorScript {
     /// serialized, so every call goes through this one serial queue.
     private static let queue = DispatchQueue(label: "com.suhelmakkad.sleepless.administrator-script")
 
+    /// A cancelled task runs nothing. The check comes after the hop off the caller's
+    /// actor, and nothing suspends between it and queuing the script.
     static func run(_ source: String) async -> Outcome {
-        await withCheckedContinuation { continuation in
+        guard !Task.isCancelled else {
+            return .cancelled
+        }
+
+        return await withCheckedContinuation { continuation in
             queue.async {
                 continuation.resume(returning: runBlocking(source))
             }

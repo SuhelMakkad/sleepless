@@ -152,6 +152,23 @@ struct PmsetCommandTests {
     }
 }
 
+@Suite("running pmset")
+struct PmsetLaunchTests {
+    /// `/usr/bin/true` stands in for sudo, so nothing privileged ever runs here.
+    @Test func launchesWhenNotCancelled() async {
+        #expect(await PmsetCommand.launch("/usr/bin/true", []))
+    }
+
+    @Test func cancelledRequestLaunchesNothing() async {
+        let launched = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await PmsetCommand.launch("/usr/bin/true", [])
+        }.value
+
+        #expect(!launched)
+    }
+}
+
 @Suite("AppleScript quoting")
 struct AppleScriptTests {
     @Test func escapesQuotesBackslashesAndNewlines() {
