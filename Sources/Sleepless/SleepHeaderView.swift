@@ -21,6 +21,7 @@ final class SleepHeaderView: NSView {
         detailLabel.lineBreakMode = .byTruncatingTail
         detailLabel.maximumNumberOfLines = 1
 
+        toggle.controlSize = .small
         toggle.target = self
         toggle.action = #selector(switchChanged)
         toggle.setAccessibilityLabel("Prevent Sleep")
@@ -56,9 +57,9 @@ final class SleepHeaderView: NSView {
 
         switch sleepDisabled {
         case true?:
-            detailLabel.stringValue = "Your Mac stays awake, even with the lid closed."
+            detailLabel.stringValue = "Stays awake, even with the lid closed."
         case false?:
-            detailLabel.stringValue = "Your Mac sleeps normally."
+            detailLabel.stringValue = "Sleeps normally."
         case nil:
             detailLabel.stringValue = "Couldn’t read the current setting."
         }
