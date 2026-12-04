@@ -25,6 +25,17 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     private var isMenuOpen = false
 
+    /// Set only after this app installs the password-free rule, cleared when it
+    /// removes it. A file at the rule path without this is never trusted.
+    private var hasPasswordFreeConsent: Bool {
+        get { UserDefaults.standard.bool(forKey: "passwordFreeEnabled") }
+        set { UserDefaults.standard.set(newValue, forKey: "passwordFreeEnabled") }
+    }
+
+    private var usesPasswordFreeRule: Bool {
+        hasPasswordFreeConsent && SudoersRule.exists
+    }
+
     override init() {
         super.init()
 
@@ -59,14 +70,15 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         menu.addItem(openAtLoginItem)
         menu.addItem(.separator())
 
-        quitItem.target = self
-        quitItem.action = #selector(quit)
+        quitItem.action = #selector(NSApplication.terminate(_:))
         menu.addItem(quitItem)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         refresh()
-        passwordFreeItem.state = SudoersRule.isInstalled ? .on : .off
+        // Mixed: something is at the rule path that this app didn't set up.
+        // Choosing the item offers to remove it, which only works if it's ours.
+        passwordFreeItem.state = SudoersRule.exists ? (hasPasswordFreeConsent ? .on : .mixed) : .off
 
         switch SMAppService.mainApp.status {
         case .enabled:
@@ -121,7 +133,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
 
-        sleepDisabled = SleepSetting.isSleepDisabled()
+        sleepDisabled = SleepSetting.liveValue()
         render()
     }
 
@@ -195,7 +207,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private func apply(sleepDisabled target: Bool) async -> Bool {
         var applied = false
 
-        if SudoersRule.isInstalled {
+        if usesPasswordFreeRule {
             applied = await PmsetCommand.runWithoutPassword(sleepDisabled: target)
         }
 
@@ -267,7 +279,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
 
         Task {
-            if SudoersRule.isInstalled {
+            if SudoersRule.exists {
                 await removePasswordFreeAccess()
             } else {
                 await installPasswordFreeAccess()
@@ -301,21 +313,36 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
 
-        _ = await runAsAdministrator(
+        let installed = await runAsAdministrator(
             script,
             prompt: "Sleepless wants to stop asking for your password when you turn sleep on or off.",
             errorTitle: "Couldn’t Turn Off Password Prompts"
         )
+
+        if installed && SudoersRule.exists {
+            hasPasswordFreeConsent = true
+        }
     }
 
     private func removePasswordFreeAccess() async {
+        let username = NSUserName()
+
+        guard let script = SudoersRule.removalScript(for: username) else {
+            showError("Password-Free Access Is Still On", "Sleepless can’t check the sudoers rule for the account name “\(username)”.")
+            return
+        }
+
         let removed = await runAsAdministrator(
-            SudoersRule.removalScript(),
+            script,
             prompt: "Sleepless wants to ask for your password again when you turn sleep on or off.",
             errorTitle: "Password-Free Access Is Still On"
         )
 
-        if removed && SudoersRule.isInstalled {
+        if removed {
+            hasPasswordFreeConsent = false
+        }
+
+        if removed && SudoersRule.exists {
             showError("Password-Free Access Is Still On", "The rule at /etc/sudoers.d/sleepless is still there.")
         }
     }
@@ -348,19 +375,23 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     // MARK: - Quitting
 
+    /// Every quit, whether from the menu, ⌘Q or a Quit Apple event, lands here.
     /// The setting outlives the app, so don't let the icon vanish while sleep may
-    /// still be off without saying so.
-    @objc private func quit() {
+    /// still be off without saying so. Logout, restart and shutdown aren't held up.
+    func shouldTerminate() -> NSApplication.TerminateReply {
+        if isSystemQuit() {
+            return .terminateNow
+        }
+
         guard !isBusy else {
             NSSound.beep()
-            return
+            return .terminateCancel
         }
 
         refresh()
 
         guard sleepDisabled != false else {
-            NSApp.terminate(nil)
-            return
+            return .terminateNow
         }
 
         NSApp.activate()
@@ -381,30 +412,35 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            allowSleepAndQuit()
+            allowSleepThenFinishTerminating()
+            return .terminateLater
         case .alertSecondButtonReturn:
-            NSApp.terminate(nil)
+            return .terminateNow
         default:
-            break
+            return .terminateCancel
         }
     }
 
-    private func allowSleepAndQuit() {
-        guard beginOperation() else {
-            return
-        }
-
+    /// Quits only once macOS confirms sleep is allowed; stays open otherwise.
+    private func allowSleepThenFinishTerminating() {
+        isBusy = true
         pendingValue = false
         render()
 
         Task {
             let allowed = await apply(sleepDisabled: false)
             endOperation()
-
-            if allowed {
-                NSApp.terminate(nil)
-            }
+            NSApp.reply(toApplicationShouldTerminate: allowed)
         }
+    }
+
+    private func isSystemQuit() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else {
+            return false
+        }
+
+        let reason = AEKeyword(kAEQuitReason)
+        return event.attributeDescriptor(forKeyword: reason) != nil || event.paramDescriptor(forKeyword: reason) != nil
     }
 
     // MARK: - Errors

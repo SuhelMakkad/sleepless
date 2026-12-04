@@ -25,6 +25,7 @@ struct PmsetOutputTests {
 
     @Test func registryReadMatchesPmset() {
         // Guards the assumption the app relies on: IOKit and pmset agree.
+        #expect(SleepSetting.liveValue() != nil)
         #expect(SleepSetting.registryValue() == SleepSetting.pmsetValue())
     }
 }
@@ -65,50 +66,73 @@ struct SudoersRuleTests {
             try #require(lines.firstIndex { $0.hasPrefix(prefix) }, "missing \(prefix)")
         }
 
-        let trap = try index("trap cleanup EXIT")
-        let refuseExisting = try index(#"if [ -e "$rule" ] || [ -L "$rule" ]; then"#)
-        let readCurrent = try index("current=$(/usr/bin/pmset -g")
-        let stage = try index(#"tmp=$(/usr/bin/mktemp "$dir/.sleepless."#)
-        let validate = try index(#"/usr/sbin/visudo -csqf "$tmp""#)
-        let publish = try index(#"/bin/ln "$tmp" "$rule""#)
-        let published = try index("published=1")
-        let verify = try index("if ! /usr/sbin/visudo -cq > /dev/null || ! /usr/bin/sudo -u 'suhel' /usr/bin/sudo -n -k /usr/bin/pmset -a disablesleep \"$current\"; then")
-        let verified = try index("verified=1")
+        let steps = [
+            try index("trap cleanup EXIT"),
+            try index("case \"$mode\" in [0-7][0-7][0-7])"),
+            try index(#"[ "$owner" = 0 ] && [ $(( 0$mode & 022 )) = 0 ]"#),
+            try index(#"[ -z "$(/bin/ls -lde "$dir" | /usr/bin/sed 1d)" ]"#),
+            try index(#"[ ! -e "$rule" ] && [ ! -L "$rule" ]"#),
+            try index(#"tmp=$(/usr/bin/mktemp "$dir/.sleepless."#),
+            try index(#"/usr/sbin/visudo -csqf "$tmp""#),
+            try index(#"/bin/link "$tmp" "$rule""#),
+            try index("published=1"),
+            try index("/usr/sbin/visudo -cq > /dev/null || fail"),
+            try index("/usr/bin/sudo -u 'suhel' /usr/bin/sudo -n -k -l /usr/bin/pmset -a disablesleep \"$value\""),
+            try index("verified=1"),
+        ]
 
         #expect(lines.first == "set -eu")
-        #expect([trap, refuseExisting, readCurrent, stage, validate, publish, published, verify, verified] == [trap, refuseExisting, readCurrent, stage, validate, publish, published, verify, verified].sorted())
+        #expect(steps == steps.sorted())
         #expect(lines.last == "verified=1")
     }
 
-    @Test func installNeverReplacesOrGuessesTheSetting() throws {
+    @Test func installNeverChangesTheSettingOrReplacesAFile() throws {
         let script = try #require(SudoersRule.installScript(for: "suhel"))
 
+        // `sudo -l` checks permission without running pmset; nothing else runs it.
+        let pmsetRuns = script.split(separator: "\n").filter { $0.contains("/usr/bin/pmset") }
+        #expect(pmsetRuns.count == 2)
+        #expect(pmsetRuns.allSatisfy { $0.contains("NOPASSWD") || $0.contains("sudo -n -k -l /usr/bin/pmset") })
+
         #expect(!script.contains("mv "))
-        #expect(!script.contains("current=0"))
-        #expect(script.contains(#"if [ "$published" = 1 ] && [ "$verified" != 1 ]; then /bin/rm -f "$rule"; fi"#))
+        #expect(!script.contains("/bin/ln "))
     }
 
-    @Test func removalOnlyDeletesItsOwnRule() {
-        let script = SudoersRule.removalScript()
+    @Test func rollbackRemovesOnlyThePublishedInodeBeforeStaging() throws {
+        let script = try #require(SudoersRule.installScript(for: "suhel"))
+        let rollback = try #require(script.range(of: #"[ "$rule" -ef "$tmp" ]; then /bin/rm -f "$rule"; fi"#))
+        let cleanStaging = try #require(script.range(of: #"if [ -n "$tmp" ]; then /bin/rm -f "$tmp"; fi"#))
 
-        #expect(script.contains("/usr/bin/grep -qxF '\(SudoersRule.marker)' \"$rule\""))
-        #expect(script.contains(#"[ "$(/usr/bin/stat -f %u "$rule")" != 0 ]"#))
-        #expect(SudoersRule.lines(for: "suhel")?.first == SudoersRule.marker)
+        #expect(script.contains("cleanup() {\n  set +e"))
+        #expect(rollback.lowerBound < cleanStaging.lowerBound)
     }
 
-    @Test func makefileRemovesTheSameRule() throws {
+    @Test func removalComparesTheWholeFile() throws {
+        let script = try #require(SudoersRule.removalScript(for: "suhel"))
+        let lines = try #require(SudoersRule.lines(for: "suhel"))
+
+        #expect(script.contains("printf '%s\\n' \(SudoersRule.quoted(lines)) | /usr/bin/cmp -s - \"$rule\""))
+        #expect(script.contains(#"[ "$owner" != 0 ]"#))
+        #expect(SudoersRule.removalScript(for: "ALL") == nil)
+    }
+
+    @Test func printfWritesExactlyTheRuleLines() throws {
+        let lines = try #require(SudoersRule.lines(for: "suhel"))
+        let output = try #require(runShell("printf '%s\\n' \(SudoersRule.quoted(lines))"))
+
+        #expect(output == lines.joined(separator: "\n") + "\n")
+    }
+
+    @Test func makefileChecksTheSameRulePath() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let makefile = try String(contentsOf: root.appendingPathComponent("Makefile"), encoding: .utf8)
 
         #expect(makefile.contains("RULE := \(SudoersRule.path)"))
-        #expect(makefile.contains("RULE_MARKER := \\\(SudoersRule.marker)"))
     }
 
     @Test func scriptsParse() throws {
-        let script = try #require(SudoersRule.installScript(for: "suhel"))
-
-        #expect(shellSyntaxIsValid(script))
-        #expect(shellSyntaxIsValid(SudoersRule.removalScript()))
+        #expect(shellSyntaxIsValid(try #require(SudoersRule.installScript(for: "suhel"))))
+        #expect(shellSyntaxIsValid(try #require(SudoersRule.removalScript(for: "suhel"))))
     }
 }
 
@@ -134,7 +158,7 @@ struct AppleScriptTests {
 
     @Test(arguments: [true, false])
     func fullAdministratorScriptCompiles(install: Bool) throws {
-        let script = install ? try #require(SudoersRule.installScript(for: "suhel")) : SudoersRule.removalScript()
+        let script = try #require(install ? SudoersRule.installScript(for: "suhel") : SudoersRule.removalScript(for: "suhel"))
         let compiled = try #require(NSAppleScript(source: AdministratorAppleScript.source(running: script, prompt: "Why")))
         var error: NSDictionary?
         let didCompile = compiled.compileAndReturnError(&error)
@@ -148,6 +172,25 @@ struct AppleScriptTests {
 
         #expect(compiledAppleScriptString(source) == script)
     }
+}
+
+/// Runs a harmless command line in `/bin/sh` and returns its output.
+private func runShell(_ command: String) -> String? {
+    let process = Process()
+    let pipe = Pipe()
+
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", command]
+    process.standardOutput = pipe
+
+    guard (try? process.run()) != nil else {
+        return nil
+    }
+
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+
+    return String(decoding: data, as: UTF8.self)
 }
 
 /// `sh -n` parses without running anything.

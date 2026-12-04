@@ -20,18 +20,20 @@ install: build
 	ditto build/Sleepless.app /Applications/Sleepless.app
 	open /Applications/Sleepless.app
 
-# Revokes the password-free sudoers rule first (only if Sleepless wrote it), then removes
-# the app. Stops if the rule can't be removed. Sleep is left as it is: turn "Prevent Sleep"
-# off first if you want normal sleep back.
+# Removes the app, but only once Sleepless has quit and its password-free sudoers rule is
+# gone, so nothing is left behind that the app could have revoked. Revoke the rule from the
+# app's menu, which checks the file is exactly what it wrote. Sleep is left as it is.
 RULE := /private/etc/sudoers.d/sleepless
-RULE_MARKER := \# Managed by Sleepless (https://github.com/SuhelMakkad/sleepless).
 
 uninstall:
-	@if [ -e $(RULE) ]; then \
-		sudo /usr/bin/grep -qxF '$(RULE_MARKER)' $(RULE) && sudo /bin/rm -f $(RULE) || \
-			{ echo "Left $(RULE) in place. Remove it yourself, then run make uninstall again."; exit 1; }; \
+	@if pgrep -x Sleepless > /dev/null; then \
+		echo "Sleepless is running. Turn off \"Don't Ask for Password\" in its menu if it's on, quit it, then run make uninstall again."; \
+		exit 1; \
 	fi
-	-pkill -x Sleepless
+	@if [ -e $(RULE) ] || [ -L $(RULE) ]; then \
+		echo "$(RULE) still exists. Open Sleepless and turn off \"Don't Ask for Password\", or remove the file yourself, then run make uninstall again."; \
+		exit 1; \
+	fi
 	rm -rf /Applications/Sleepless.app
 	@pmset -g | awk '$$1 == "SleepDisabled" { print "Sleep is " ($$2 == 1 ? "still disabled: run sudo pmset -a disablesleep 0" : "enabled") }'
 

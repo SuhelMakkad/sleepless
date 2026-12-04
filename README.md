@@ -34,21 +34,21 @@ This builds `Sleepless.app`, signs it ad hoc, copies it to `/Applications` and o
   you ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
   ```
 
-  The install never replaces an existing file. The rule is written to a hidden staging file that sudo ignores, checked with `visudo`, and linked into place. It is then checked against your full sudo policy and tested by running the command as you with `sudo -n -k`, re-applying the current value so nothing changes. If any step fails, the rule is removed. Choose the menu item again to remove it; Sleepless only deletes a file it wrote. Any app running as you could use the rule to change this one setting, which is why it's off by default, and why Sleepless never uses `sudo` unless you opted in.
+  The install never replaces an existing file and refuses an unprotected `/etc/sudoers.d`. The rule is written to a hidden staging file that sudo ignores, checked with `visudo`, and linked into place. Then your whole sudo policy is checked, and `sudo -l` confirms your account may run both commands. That check never runs `pmset`, so setting this up doesn’t change sleep. If any step fails, the rule is removed. Choose the menu item again to remove it; Sleepless only deletes the file if it’s exactly what it wrote. Any app running as you could use the rule to change this one setting, which is why it’s off by default, and why Sleepless only uses `sudo` after you’ve turned this on.
 
 Sleepless reads the live value from the `IOPMrootDomain` registry entry (`pmset -g` shows the saved one, which macOS applies a moment later). It rechecks every few seconds and after wake, so changes made in Terminal show up too. The icon only changes once macOS confirms the new value; while a change is pending, only the switch moves.
 
-The setting belongs to macOS, not the app. It survives quitting Sleepless and restarting your Mac, so quitting while sleep is prevented asks whether to allow sleep first.
+The setting belongs to macOS, not the app. It survives quitting Sleepless and restarting your Mac, so quitting while sleep is prevented asks whether to allow sleep first, however you quit. Logging out, restarting and shutting down aren't held up.
 
 ## Uninstall
 
-Turn **Prevent Sleep** off first if you want normal sleep back, then:
+In the Sleepless menu, turn **Prevent Sleep** off if you want normal sleep back, and turn **Don’t Ask for Password** off if it’s on. Quit Sleepless, then:
 
 ```bash
 make uninstall
 ```
 
-If you turned on **Don’t Ask for Password**, this first removes that sudoers rule after a `sudo` prompt, and stops if it can’t. Then it removes the app.
+It refuses to run while Sleepless is open or the sudoers rule still exists, so nothing is left behind.
 
 ## Develop
 

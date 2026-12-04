@@ -3,24 +3,18 @@ import IOKit
 
 /// Reads the system-wide `pmset disablesleep` setting.
 public enum SleepSetting {
-    /// Whether sleep is currently disabled, or `nil` if it can't be read.
+    /// Whether sleep is disabled right now, or `nil` if it can't be read.
     ///
-    /// Reads the live value from the IOPMrootDomain registry entry, which needs no
-    /// privileges and no subprocess. Falls back to the saved setting from `pmset -g`
-    /// only if the registry key is missing.
-    public static func isSleepDisabled() -> Bool? {
-        liveValue() ?? pmsetValue()
-    }
-
-    /// The live value only, from IORegistry: what the kernel is enforcing right now.
-    /// Use this to confirm a change, since `pmset -g` reports the saved setting,
-    /// which can lead the live one.
+    /// Reads the live value from the IOPMrootDomain registry entry: what the kernel
+    /// enforces, with no privileges and no subprocess. `pmset -g` reports the saved
+    /// setting instead, which powerd applies a moment later, so it's never used to
+    /// decide what to show or whether it's safe to quit.
     public static func liveValue() -> Bool? {
         registryValue()
     }
 
     /// Parses the `SleepDisabled` line out of `pmset -g` output.
-    public static func parsePmsetOutput(_ output: String) -> Bool? {
+    static func parsePmsetOutput(_ output: String) -> Bool? {
         for line in output.split(whereSeparator: \.isNewline) {
             let fields = line.split(whereSeparator: \.isWhitespace)
 
@@ -52,6 +46,7 @@ public enum SleepSetting {
         return (value as? NSNumber)?.boolValue
     }
 
+    /// The saved setting from `pmset -g`. Only used by tests to cross-check IORegistry.
     static func pmsetValue() -> Bool? {
         let process = Process()
         let pipe = Pipe()
