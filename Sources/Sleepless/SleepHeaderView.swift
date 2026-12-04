@@ -52,15 +52,24 @@ final class SleepHeaderView: NSView {
         fatalError("init(coder:) is not supported")
     }
 
-    func update(sleepDisabled: Bool?) {
-        toggle.state = sleepDisabled == true ? .on : .off
+    /// - Parameters:
+    ///   - sleepDisabled: the confirmed live setting, or `nil` if unknown.
+    ///   - pending: the value being applied, if a change is in flight.
+    ///   - isBusy: whether any privileged operation is running.
+    func update(sleepDisabled: Bool?, pending: Bool?, isBusy: Bool) {
+        toggle.state = (pending ?? sleepDisabled) == true ? .on : .off
+        toggle.isEnabled = !isBusy
 
-        switch sleepDisabled {
-        case true?:
+        switch (pending, sleepDisabled) {
+        case (true?, _):
+            detailLabel.stringValue = "Preventing sleep…"
+        case (false?, _):
+            detailLabel.stringValue = "Allowing sleep…"
+        case (nil, true?):
             detailLabel.stringValue = "Stays awake, even with the lid closed."
-        case false?:
+        case (nil, false?):
             detailLabel.stringValue = "Sleeps normally."
-        case nil:
+        case (nil, nil):
             detailLabel.stringValue = "Couldn’t read the current setting."
         }
     }

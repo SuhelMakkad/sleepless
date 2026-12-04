@@ -9,7 +9,14 @@ public enum SleepSetting {
     /// privileges and no subprocess. Falls back to the saved setting from `pmset -g`
     /// only if the registry key is missing.
     public static func isSleepDisabled() -> Bool? {
-        registryValue() ?? pmsetValue()
+        liveValue() ?? pmsetValue()
+    }
+
+    /// The live value only, from IORegistry: what the kernel is enforcing right now.
+    /// Use this to confirm a change, since `pmset -g` reports the saved setting,
+    /// which can lead the live one.
+    public static func liveValue() -> Bool? {
+        registryValue()
     }
 
     /// Parses the `SleepDisabled` line out of `pmset -g` output.

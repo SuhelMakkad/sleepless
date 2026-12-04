@@ -4,18 +4,24 @@ import SleeplessCore
 
 /// Owns the menu bar item and its menu, and keeps both in sync with `pmset`.
 @MainActor
-final class StatusController: NSObject, NSMenuDelegate {
+final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
     private let header = SleepHeaderView()
     private let passwordFreeItem = NSMenuItem(title: "Don’t Ask for Password", action: nil, keyEquivalent: "")
     private let openAtLoginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
+    private let quitItem = NSMenuItem(title: "Quit Sleepless", action: nil, keyEquivalent: "q")
 
-    /// The live setting; `nil` until read, or if it can't be read.
+    /// The confirmed live setting; `nil` until read, or if it can't be read.
     private var sleepDisabled: Bool?
 
-    /// The value being applied right now. Only one change runs at a time.
+    /// The value being applied while a change runs. Shown on the switch only:
+    /// the menu bar icon always shows the confirmed setting.
     private var pendingValue: Bool?
+
+    /// Set while any privileged operation runs: a change, adding or removing the
+    /// password-free rule, or allowing sleep on quit. Only one runs at a time.
+    private var isBusy = false
 
     private var isMenuOpen = false
 
@@ -53,15 +59,23 @@ final class StatusController: NSObject, NSMenuDelegate {
         menu.addItem(openAtLoginItem)
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit Sleepless", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
+        quitItem.action = #selector(quit)
         menu.addItem(quitItem)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         refresh()
         passwordFreeItem.state = SudoersRule.isInstalled ? .on : .off
-        openAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            openAtLoginItem.state = .on
+        case .requiresApproval:
+            openAtLoginItem.state = .mixed
+        default:
+            openAtLoginItem.state = .off
+        }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -70,6 +84,10 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     func menuDidClose(_ menu: NSMenu) {
         isMenuOpen = false
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item === passwordFreeItem || item === quitItem ? !isBusy : true
     }
 
     // MARK: - State
@@ -97,9 +115,9 @@ final class StatusController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Rereads the setting, unless a change is in flight: its result wins.
+    /// Rereads the setting, unless an operation is in flight: its result wins.
     private func refresh() {
-        guard pendingValue == nil else {
+        guard !isBusy else {
             return
         }
 
@@ -108,13 +126,12 @@ final class StatusController: NSObject, NSMenuDelegate {
     }
 
     private func render() {
-        let shown = pendingValue ?? sleepDisabled
-        header.update(sleepDisabled: shown)
+        header.update(sleepDisabled: sleepDisabled, pending: pendingValue, isBusy: isBusy)
 
         let symbol: String
         let status: String
 
-        switch shown {
+        switch sleepDisabled {
         case true?:
             symbol = "cup.and.heat.waves.fill"
             status = "Sleep prevented"
@@ -123,63 +140,94 @@ final class StatusController: NSObject, NSMenuDelegate {
             status = "Sleep allowed"
         case nil:
             symbol = "cup.and.saucer"
-            status = "Sleep setting unknown"
+            status = "Couldn’t read the sleep setting"
         }
 
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Sleepless, \(status.lowercased())")
         image?.isTemplate = true
 
         statusItem.button?.image = image
+        statusItem.button?.appearsDisabled = sleepDisabled == nil
         statusItem.button?.toolTip = "Sleepless — \(status)"
+    }
+
+    // MARK: - Operations
+
+    /// Claims the single operation slot, synchronously, before any task starts.
+    private func beginOperation() -> Bool {
+        guard !isBusy else {
+            NSSound.beep()
+            render()
+            return false
+        }
+
+        isBusy = true
+        render()
+        return true
+    }
+
+    private func endOperation() {
+        isBusy = false
+        pendingValue = nil
+        refresh()
     }
 
     // MARK: - Changing the setting
 
     private func requestChange(sleepDisabled target: Bool) {
-        Task {
-            await change(sleepDisabled: target)
-        }
-    }
-
-    /// Applies the setting: silently through sudo when the password-free rule is
-    /// installed, otherwise through the system authentication dialog. Returns whether
-    /// the live setting now matches `target`.
-    @discardableResult
-    private func change(sleepDisabled target: Bool) async -> Bool {
-        guard pendingValue == nil else {
-            render()
-            return false
+        guard beginOperation() else {
+            return
         }
 
         pendingValue = target
         render()
 
-        var applied = await PmsetCommand.runWithoutPassword(sleepDisabled: target)
+        Task {
+            await apply(sleepDisabled: target)
+            endOperation()
+        }
+    }
+
+    /// Applies the setting: silently through sudo when the user opted in to the
+    /// password-free rule, otherwise through the system authentication dialog.
+    /// Returns whether the live setting now matches `target`. Caller holds the slot.
+    @discardableResult
+    private func apply(sleepDisabled target: Bool) async -> Bool {
+        var applied = false
+
+        if SudoersRule.isInstalled {
+            applied = await PmsetCommand.runWithoutPassword(sleepDisabled: target)
+        }
 
         if !applied {
             let prompt = target
                 ? "Sleepless wants to keep your Mac awake, even with the lid closed."
                 : "Sleepless wants to let your Mac sleep again."
 
-            applied = await runAsAdministrator(PmsetCommand.commandLine(sleepDisabled: target), prompt: prompt)
+            applied = await runAsAdministrator(
+                PmsetCommand.commandLine(sleepDisabled: target),
+                prompt: prompt,
+                errorTitle: "Couldn’t Change Sleep"
+            )
         }
 
-        let confirmed = applied ? await waitForSetting(target) : false
-
-        pendingValue = nil
-        refresh()
-
-        if applied && !confirmed {
-            showError("Couldn’t Change Sleep", "The command ran, but macOS still reports the old setting.")
+        guard applied else {
+            return false
         }
 
-        return confirmed
+        if await waitForLiveSetting(target) {
+            return true
+        }
+
+        showError("Couldn’t Confirm the Change", "The command ran, but macOS still reports the old setting. Check with “pmset -g”.")
+        return false
     }
 
-    /// `pmset` saves the setting before powerd applies it, so poll the live value briefly.
-    private func waitForSetting(_ target: Bool) async -> Bool {
+    /// `pmset` saves the setting before powerd applies it, so poll the live
+    /// IORegistry value briefly. The saved value doesn't count as confirmation.
+    private func waitForLiveSetting(_ target: Bool) async -> Bool {
         for _ in 0..<30 {
-            if SleepSetting.isSleepDisabled() == target {
+            if SleepSetting.liveValue() == target {
                 return true
             }
 
@@ -190,8 +238,8 @@ final class StatusController: NSObject, NSMenuDelegate {
     }
 
     /// Runs `script` as root via the system authentication dialog. Returns `false`
-    /// if the user cancels (silently) or it fails (with an alert).
-    private func runAsAdministrator(_ script: String, prompt: String) async -> Bool {
+    /// if the user cancels (silently) or it fails (with an alert titled `errorTitle`).
+    private func runAsAdministrator(_ script: String, prompt: String, errorTitle: String) async -> Bool {
         // Let the menu finish closing so the dialog isn't stacked on top of it.
         if isMenuOpen {
             menu.cancelTracking()
@@ -200,13 +248,13 @@ final class StatusController: NSObject, NSMenuDelegate {
 
         NSApp.activate()
 
-        switch AdministratorScript.run(AdministratorAppleScript.source(running: script, prompt: prompt)) {
+        switch await AdministratorScript.run(AdministratorAppleScript.source(running: script, prompt: prompt)) {
         case .succeeded:
             return true
         case .cancelled:
             return false
         case .failed(let message):
-            showError("Couldn’t Change Sleep", message)
+            showError(errorTitle, message)
             return false
         }
     }
@@ -214,12 +262,18 @@ final class StatusController: NSObject, NSMenuDelegate {
     // MARK: - Password-free access
 
     @objc private func togglePasswordFree() {
+        guard beginOperation() else {
+            return
+        }
+
         Task {
             if SudoersRule.isInstalled {
                 await removePasswordFreeAccess()
             } else {
                 await installPasswordFreeAccess()
             }
+
+            endOperation()
         }
     }
 
@@ -247,17 +301,35 @@ final class StatusController: NSObject, NSMenuDelegate {
             return
         }
 
-        _ = await runAsAdministrator(script, prompt: "Sleepless wants to stop asking for your password when you turn sleep on or off.")
+        _ = await runAsAdministrator(
+            script,
+            prompt: "Sleepless wants to stop asking for your password when you turn sleep on or off.",
+            errorTitle: "Couldn’t Turn Off Password Prompts"
+        )
     }
 
     private func removePasswordFreeAccess() async {
-        _ = await runAsAdministrator(SudoersRule.removalScript(), prompt: "Sleepless wants to ask for your password again when you turn sleep on or off.")
+        let removed = await runAsAdministrator(
+            SudoersRule.removalScript(),
+            prompt: "Sleepless wants to ask for your password again when you turn sleep on or off.",
+            errorTitle: "Password-Free Access Is Still On"
+        )
+
+        if removed && SudoersRule.isInstalled {
+            showError("Password-Free Access Is Still On", "The rule at /etc/sudoers.d/sleepless is still there.")
+        }
     }
 
     // MARK: - Open at Login
 
     @objc private func toggleOpenAtLogin() {
         let service = SMAppService.mainApp
+
+        // Registered but switched off in System Settings: only the user can approve it there.
+        if service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+            return
+        }
 
         do {
             if service.status == .enabled {
@@ -276,10 +348,17 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     // MARK: - Quitting
 
-    /// The setting outlives the app, so don't let the icon vanish while sleep is
-    /// still off without saying so.
+    /// The setting outlives the app, so don't let the icon vanish while sleep may
+    /// still be off without saying so.
     @objc private func quit() {
-        guard sleepDisabled == true else {
+        guard !isBusy else {
+            NSSound.beep()
+            return
+        }
+
+        refresh()
+
+        guard sleepDisabled != false else {
             NSApp.terminate(nil)
             return
         }
@@ -287,23 +366,44 @@ final class StatusController: NSObject, NSMenuDelegate {
         NSApp.activate()
 
         let alert = NSAlert()
-        alert.messageText = "Your Mac still won’t sleep"
-        alert.informativeText = "Sleep stays off after Sleepless quits, even with the lid closed."
+
+        if sleepDisabled == true {
+            alert.messageText = "Your Mac still won’t sleep"
+            alert.informativeText = "Sleep stays off after Sleepless quits, even with the lid closed."
+        } else {
+            alert.messageText = "Sleepless can’t read the sleep setting"
+            alert.informativeText = "Your Mac may not sleep after Sleepless quits. Check with “pmset -g” before you close the lid."
+        }
+
         alert.addButton(withTitle: "Allow Sleep and Quit")
         alert.addButton(withTitle: "Quit Anyway")
         alert.addButton(withTitle: "Cancel")
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            Task {
-                if await change(sleepDisabled: false) {
-                    NSApp.terminate(nil)
-                }
-            }
+            allowSleepAndQuit()
         case .alertSecondButtonReturn:
             NSApp.terminate(nil)
         default:
             break
+        }
+    }
+
+    private func allowSleepAndQuit() {
+        guard beginOperation() else {
+            return
+        }
+
+        pendingValue = false
+        render()
+
+        Task {
+            let allowed = await apply(sleepDisabled: false)
+            endOperation()
+
+            if allowed {
+                NSApp.terminate(nil)
+            }
         }
     }
 

@@ -36,7 +36,7 @@ struct SudoersRuleTests {
         #expect(SudoersRule.isValidUsername(name))
     }
 
-    @Test(arguments: ["", "ALL", "Admin", "-rf", ".hidden", "1abc", "a b", "a'b", "a\"b", "a;b", "a$(id)", "a\nb", "a,root", String(repeating: "a", count: 65)])
+    @Test(arguments: ["", "ALL", "Admin", "-rf", ".hidden", "1abc", "a b", "a'b", "a\"b", "a;b", "a$(id)", "a\nb", "suhel\n", "\nsuhel", "a,root", String(repeating: "a", count: 65)])
     func rejectsUnsafeUsernames(_ name: String) {
         #expect(!SudoersRule.isValidUsername(name))
         #expect(SudoersRule.lines(for: name) == nil)
@@ -65,17 +65,46 @@ struct SudoersRuleTests {
             try #require(lines.firstIndex { $0.hasPrefix(prefix) }, "missing \(prefix)")
         }
 
+        let trap = try index("trap cleanup EXIT")
+        let refuseExisting = try index(#"if [ -e "$rule" ] || [ -L "$rule" ]; then"#)
+        let readCurrent = try index("current=$(/usr/bin/pmset -g")
         let stage = try index(#"tmp=$(/usr/bin/mktemp "$dir/.sleepless."#)
         let validate = try index(#"/usr/sbin/visudo -csqf "$tmp""#)
-        let move = try index(#"/bin/mv -f "$tmp" "$rule""#)
-        let verify = try index("if ! /usr/sbin/visudo -cq > /dev/null || ! /usr/bin/sudo -u 'suhel' /usr/bin/sudo -n -k /usr/bin/pmset -a disablesleep")
-        let rollback = try index(#"/bin/rm -f "$rule""#)
+        let publish = try index(#"/bin/ln "$tmp" "$rule""#)
+        let published = try index("published=1")
+        let verify = try index("if ! /usr/sbin/visudo -cq > /dev/null || ! /usr/bin/sudo -u 'suhel' /usr/bin/sudo -n -k /usr/bin/pmset -a disablesleep \"$current\"; then")
+        let verified = try index("verified=1")
 
         #expect(lines.first == "set -eu")
-        #expect(stage < validate && validate < move && move < verify && verify < rollback)
+        #expect([trap, refuseExisting, readCurrent, stage, validate, publish, published, verify, verified] == [trap, refuseExisting, readCurrent, stage, validate, publish, published, verify, verified].sorted())
+        #expect(lines.last == "verified=1")
     }
 
-    @Test func installScriptRunsInShell() throws {
+    @Test func installNeverReplacesOrGuessesTheSetting() throws {
+        let script = try #require(SudoersRule.installScript(for: "suhel"))
+
+        #expect(!script.contains("mv "))
+        #expect(!script.contains("current=0"))
+        #expect(script.contains(#"if [ "$published" = 1 ] && [ "$verified" != 1 ]; then /bin/rm -f "$rule"; fi"#))
+    }
+
+    @Test func removalOnlyDeletesItsOwnRule() {
+        let script = SudoersRule.removalScript()
+
+        #expect(script.contains("/usr/bin/grep -qxF '\(SudoersRule.marker)' \"$rule\""))
+        #expect(script.contains(#"[ "$(/usr/bin/stat -f %u "$rule")" != 0 ]"#))
+        #expect(SudoersRule.lines(for: "suhel")?.first == SudoersRule.marker)
+    }
+
+    @Test func makefileRemovesTheSameRule() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let makefile = try String(contentsOf: root.appendingPathComponent("Makefile"), encoding: .utf8)
+
+        #expect(makefile.contains("RULE := \(SudoersRule.path)"))
+        #expect(makefile.contains("RULE_MARKER := \\\(SudoersRule.marker)"))
+    }
+
+    @Test func scriptsParse() throws {
         let script = try #require(SudoersRule.installScript(for: "suhel"))
 
         #expect(shellSyntaxIsValid(script))
@@ -101,6 +130,16 @@ struct AppleScriptTests {
         let source = AdministratorAppleScript.source(running: "echo 'hi'", prompt: "Why")
 
         #expect(source == #"do shell script "echo 'hi'" with prompt "Why" with administrator privileges"#)
+    }
+
+    @Test(arguments: [true, false])
+    func fullAdministratorScriptCompiles(install: Bool) throws {
+        let script = install ? try #require(SudoersRule.installScript(for: "suhel")) : SudoersRule.removalScript()
+        let compiled = try #require(NSAppleScript(source: AdministratorAppleScript.source(running: script, prompt: "Why")))
+        var error: NSDictionary?
+        let didCompile = compiled.compileAndReturnError(&error)
+
+        #expect(didCompile, "\(String(describing: error))")
     }
 
     @Test func installScriptSurvivesAppleScriptQuoting() throws {

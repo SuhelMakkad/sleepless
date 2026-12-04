@@ -13,13 +13,14 @@ public enum PmsetCommand {
         ([executable] + arguments(sleepDisabled: sleepDisabled)).joined(separator: " ")
     }
 
-    /// Runs the command through `sudo -n`, which never prompts. Returns `false` when
-    /// sudo wants a password (no password-free rule) or the command fails.
+    /// Runs the command through `sudo -n -k`, which never prompts and ignores cached
+    /// sudo credentials, so only a `NOPASSWD` rule lets it through. Returns `false`
+    /// when sudo wants a password or the command fails.
     public static func runWithoutPassword(sleepDisabled: Bool) async -> Bool {
         let process = Process()
 
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
-        process.arguments = ["-n", executable] + arguments(sleepDisabled: sleepDisabled)
+        process.arguments = ["-n", "-k", executable] + arguments(sleepDisabled: sleepDisabled)
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

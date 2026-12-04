@@ -34,9 +34,9 @@ This builds `Sleepless.app`, signs it ad hoc, copies it to `/Applications` and o
   you ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
   ```
 
-  The install is written to a hidden staging file that sudo ignores, checked with `visudo`, moved into place, then checked again against your full sudo policy. Finally it is tested by running the command as you with `sudo -n -k`. If any check fails, the rule is removed. Choose the menu item again to remove it. Any app running as you could use the rule to change this one setting, which is why it's off by default.
+  The install never replaces an existing file. The rule is written to a hidden staging file that sudo ignores, checked with `visudo`, and linked into place. It is then checked against your full sudo policy and tested by running the command as you with `sudo -n -k`, re-applying the current value so nothing changes. If any step fails, the rule is removed. Choose the menu item again to remove it; Sleepless only deletes a file it wrote. Any app running as you could use the rule to change this one setting, which is why it's off by default, and why Sleepless never uses `sudo` unless you opted in.
 
-Sleepless reads the live value from the `IOPMrootDomain` registry entry, the same place `pmset -g` gets `SleepDisabled`. It rechecks every few seconds and after wake, so changes made in Terminal show up too.
+Sleepless reads the live value from the `IOPMrootDomain` registry entry (`pmset -g` shows the saved one, which macOS applies a moment later). It rechecks every few seconds and after wake, so changes made in Terminal show up too. The icon only changes once macOS confirms the new value; while a change is pending, only the switch moves.
 
 The setting belongs to macOS, not the app. It survives quitting Sleepless and restarting your Mac, so quitting while sleep is prevented asks whether to allow sleep first.
 
@@ -48,7 +48,7 @@ Turn **Prevent Sleep** off first if you want normal sleep back, then:
 make uninstall
 ```
 
-This removes the app and, after a `sudo` prompt, the sudoers rule if you installed one.
+If you turned on **Don’t Ask for Password**, this first removes that sudoers rule after a `sudo` prompt, and stops if it can’t. Then it removes the app.
 
 ## Develop
 

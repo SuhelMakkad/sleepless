@@ -20,12 +20,19 @@ install: build
 	ditto build/Sleepless.app /Applications/Sleepless.app
 	open /Applications/Sleepless.app
 
-# Removes the app and, if present, the password-free sudoers rule. Sleep is left as it is:
-# turn "Prevent Sleep" off first if you want normal sleep back.
+# Revokes the password-free sudoers rule first (only if Sleepless wrote it), then removes
+# the app. Stops if the rule can't be removed. Sleep is left as it is: turn "Prevent Sleep"
+# off first if you want normal sleep back.
+RULE := /private/etc/sudoers.d/sleepless
+RULE_MARKER := \# Managed by Sleepless (https://github.com/SuhelMakkad/sleepless).
+
 uninstall:
+	@if [ -e $(RULE) ]; then \
+		sudo /usr/bin/grep -qxF '$(RULE_MARKER)' $(RULE) && sudo /bin/rm -f $(RULE) || \
+			{ echo "Left $(RULE) in place. Remove it yourself, then run make uninstall again."; exit 1; }; \
+	fi
 	-pkill -x Sleepless
 	rm -rf /Applications/Sleepless.app
-	@if [ -e /private/etc/sudoers.d/sleepless ]; then sudo rm -f /private/etc/sudoers.d/sleepless; fi
 	@pmset -g | awk '$$1 == "SleepDisabled" { print "Sleep is " ($$2 == 1 ? "still disabled: run sudo pmset -a disablesleep 0" : "enabled") }'
 
 icon:

@@ -1,17 +1,27 @@
 import Foundation
 
 /// Runs a shell script as root through the standard macOS authentication dialog.
-@MainActor
 enum AdministratorScript {
-    enum Outcome {
+    enum Outcome: Sendable {
         case succeeded
         case cancelled
         case failed(String)
     }
 
-    /// Blocks the main thread while the dialog is up, which is fine: nothing else
-    /// in the app can usefully happen until the user answers it.
-    static func run(_ source: String) -> Outcome {
+    /// `NSAppleScript` blocks until the dialog is answered and the script finishes.
+    /// Apple's guidance is that it may run off the main thread as long as calls are
+    /// serialized, so every call goes through this one serial queue.
+    private static let queue = DispatchQueue(label: "com.suhelmakkad.sleepless.administrator-script")
+
+    static func run(_ source: String) async -> Outcome {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: runBlocking(source))
+            }
+        }
+    }
+
+    private static func runBlocking(_ source: String) -> Outcome {
         guard let script = NSAppleScript(source: source) else {
             return .failed("The authorization script could not be created.")
         }
