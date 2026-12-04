@@ -325,12 +325,15 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// shown in an alert titled `errorTitle`; cancelling is silent. A cancelled task,
     /// such as a widget or Control Center request that was given up, runs nothing.
     private func runAsAdministrator(_ script: String, prompt: String, errorTitle: String) async -> AdministratorScript.Outcome {
-        // Let the menu finish closing so the dialog isn't stacked on top of it.
-        if isMenuOpen {
+        // Let the menu finish closing so the dialog isn't stacked on top of it. A
+        // cancelled request leaves the menu alone.
+        if isMenuOpen && !Task.isCancelled {
             menu.cancelTracking()
             try? await Task.sleep(for: .milliseconds(200))
         }
 
+        // Nothing suspends from here until the script is queued. Every caller holds the
+        // operation slot, so the queue is idle and the script starts right away.
         guard !Task.isCancelled else {
             return .cancelled
         }
