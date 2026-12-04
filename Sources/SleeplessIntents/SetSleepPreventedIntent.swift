@@ -46,7 +46,8 @@ enum SleepIntentBridge {
             throw SleepIntentError.appUnavailable
         }
 
-        // Past this point the change runs to completion, so don't start one nobody wants.
+        // Don't start a change nobody wants. The app checks again right before it runs
+        // a command; once one has run, it waits for macOS to confirm the change.
         try Task.checkCancellation()
         try await handler(sleepDisabled)
     }
