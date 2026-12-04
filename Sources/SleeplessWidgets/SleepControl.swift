@@ -18,8 +18,16 @@ struct SleepControl: ControlWidget {
     struct Provider: ControlValueProvider {
         var previewValue: Bool { false }
 
+        /// Throws rather than guess when macOS isn't reporting the setting, so the
+        /// control never shows Off while sleep might still be prevented.
         func currentValue() async throws -> Bool {
-            SleepSetting.liveValue() ?? false
+            guard let value = SleepSetting.liveValue() else {
+                throw SleepSettingUnavailable()
+            }
+
+            return value
         }
     }
+
+    struct SleepSettingUnavailable: Error {}
 }

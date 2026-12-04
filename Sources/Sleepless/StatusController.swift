@@ -213,26 +213,36 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
     }
 
+    enum ExternalChangeResult {
+        case applied
+        case busy
+        case notApplied
+    }
+
     /// Applies a change asked for outside the menu, such as from the widget or
-    /// Control Center, and waits for it. Returns whether the live setting now
-    /// matches `target`; `false` if another operation is running.
-    func change(sleepDisabled target: Bool) async -> Bool {
+    /// Control Center, and waits for it. `.applied` means the live setting now
+    /// matches `target`.
+    func change(sleepDisabled target: Bool) async -> ExternalChangeResult {
         refresh()
 
         if !isBusy && sleepDisabled == target {
-            return true
+            return .applied
         }
 
         guard beginOperation() else {
-            return false
+            return .busy
         }
 
         pendingValue = target
         render()
 
-        let applied = await apply(sleepDisabled: target)
+        // Once it's started, see the change through even if the caller gives up, so
+        // cancelling can't cut the confirmation wait short.
+        _ = await Task { await self.apply(sleepDisabled: target) }.value
         endOperation()
-        return applied
+
+        // macOS may confirm the change after the wait, while an alert is still open.
+        return sleepDisabled == target ? .applied : .notApplied
     }
 
     /// Applies the setting: silently through sudo when the user opted in to the
@@ -428,12 +438,14 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .terminateNow
         }
 
+        #if WIDGETS
         // To run the widget's or Control Center's intent, App Intents launches Sleepless
         // in the background if it isn't running, then asks it to quit once it's idle.
         // It's a menu bar app, so it stays open.
         if isAppIntentsIdleQuit() {
             return .terminateCancel
         }
+        #endif
 
         guard !isBusy else {
             NSSound.beep()
@@ -462,11 +474,23 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         alert.addButton(withTitle: "Quit Anyway")
         alert.addButton(withTitle: "Cancel")
 
-        switch alert.runModal() {
+        let choice = alert.runModal()
+
+        // The widget or Control Center may have started a change while the alert was open.
+        switch choice {
         case .alertFirstButtonReturn:
+            guard beginOperation() else {
+                return .terminateCancel
+            }
+
             allowSleepThenFinishTerminating()
             return .terminateLater
         case .alertSecondButtonReturn:
+            guard !isBusy else {
+                NSSound.beep()
+                return .terminateCancel
+            }
+
             return .terminateNow
         default:
             return .terminateCancel
@@ -474,8 +498,8 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     }
 
     /// Quits only once macOS confirms sleep is allowed; stays open otherwise.
+    /// Caller holds the slot.
     private func allowSleepThenFinishTerminating() {
-        isBusy = true
         pendingValue = false
         render()
 
@@ -486,16 +510,26 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Whether the quit came from linkd, the system service that runs App Intents.
+    #if WIDGETS
+    /// Whether this is a Quit Apple event from linkd, the system service that runs
+    /// App Intents. The sender is identified by its audit token, which can't be reused
+    /// by another process the way a PID can.
     private func isAppIntentsIdleQuit() -> Bool {
-        let senderPID = AEKeyword(keySenderPIDAttr)
-
-        guard let pid = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: senderPID)?.int32Value else {
+        guard
+            let event = NSAppleEventManager.shared().currentAppleEvent,
+            event.eventClass == AEEventClass(kCoreEventClass),
+            event.eventID == AEEventID(kAEQuitApplication),
+            let tokenData = event.attributeDescriptor(forKeyword: AEKeyword(keySenderAuditTokenAttr))?.data,
+            tokenData.count == MemoryLayout<audit_token_t>.size
+        else {
             return false
         }
 
+        var token = audit_token_t()
+        _ = withUnsafeMutableBytes(of: &token) { tokenData.copyBytes(to: $0) }
+
         var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &path, UInt32(path.count))
+        let length = proc_pidpath_audittoken(&token, &path, UInt32(path.count))
 
         guard length > 0 else {
             return false
@@ -503,6 +537,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         return String(decoding: path.prefix(Int(length)), as: UTF8.self) == "/usr/libexec/linkd"
     }
+    #endif
 
     private func isSystemQuit() -> Bool {
         guard let event = NSAppleEventManager.shared().currentAppleEvent else {

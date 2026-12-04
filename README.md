@@ -64,7 +64,7 @@ sudo /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -license acce
 brew install xcodegen
 ```
 
-Pick your team once so Xcode creates your signing certificate: run `make xcode-project`, open `Sleepless.xcodeproj`, select the **Sleepless** target, and choose your team under **Signing & Capabilities**. From then on the build reads the Team ID from that certificate. To use a different team, set `DEVELOPMENT_TEAM` to its Team ID. Then:
+Pick your team once so Xcode creates your signing certificate: run `make xcode-project`, open `Sleepless.xcodeproj`, select the **Sleepless** target, and choose your team under **Signing & Capabilities**. From then on the build reads the Team ID from that certificate. If you have certificates for more than one team, set `DEVELOPMENT_TEAM` to the Team ID to sign with. Then:
 
 ```bash
 make install-widgets
@@ -79,11 +79,11 @@ To add them:
 
 ### How they work
 
-The widget extension is sandboxed, so it can't run `pmset` or `sudo`. It only reads the live value from `IOPMrootDomain`, like the menu bar item. Clicking the widget or the control runs an App Intent that macOS delivers to the Sleepless app itself (`allowedExecutionTargets = .main`), and the app changes the setting exactly as its menu does: with the administrator dialog, or without a prompt if **Don’t Ask for Password** is on.
+The widget extension is sandboxed, so it can't run `pmset` or `sudo`. It only reads the live value from `IOPMrootDomain`, like the menu bar item. Clicking the widget or the control runs an App Intent that macOS delivers to the Sleepless app itself (`allowedExecutionTargets = .main`), and the app changes the setting exactly as its menu does: with the administrator dialog, or without a prompt if **Don’t Ask for Password** is on. As with the menu, macOS may remember the administrator authorization for a few minutes. The intent isn't offered to Shortcuts or Spotlight, and macOS only runs it while your Mac is unlocked.
 
 If Sleepless isn't running, macOS starts it in the background to run the intent. Afterwards macOS asks the app to quit once it's idle; Sleepless declines that request and stays in the menu bar, but any other quit works as before.
 
-Whenever the setting changes, whether from the widget, the control, the menu or Terminal, the running app reloads the widget and the control, so all three stay in step. Without the app running, the widget still refreshes itself every 15 minutes.
+Whenever the setting changes, whether from the widget, the control, the menu or Terminal, the running app reloads the widget and the control, so all three stay in step. Without the app running, the widget asks to refresh after 15 minutes, though macOS decides when it actually does.
 
 ## Uninstall
 
