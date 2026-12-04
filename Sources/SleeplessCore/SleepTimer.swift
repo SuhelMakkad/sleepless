@@ -85,16 +85,10 @@ public struct TimerDeadline: Equatable, Sendable {
 
 /// The durations listed in the menu, which the user can change.
 public enum TimerPresets {
-    /// How many presets the menu lists at most.
-    public static let limit = 5
+    /// How many presets the menu lists at most. The defaults leave room to add some.
+    public static let limit = 8
 
     public static let defaults: [TimerDuration] = [30, 60, 120, 240, 480].compactMap(TimerDuration.init(minutes:))
-
-    /// What the preset editor offers for each slot.
-    public static let choices: [TimerDuration] = [
-        5, 10, 15, 20, 30, 45,
-        60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 960, 1200, 1440,
-    ].compactMap(TimerDuration.init(minutes:))
 
     /// Turns saved minutes into the menu's list: valid durations only, shortest
     /// first, no repeats, at most `limit`. Falls back to the defaults if nothing

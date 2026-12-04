@@ -548,11 +548,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     @objc private func editTimerPresets() {
         NSApp.activate()
 
-        guard let durations = TimerDialogs.editPresets(presets) else {
-            return
+        PresetsWindow.show(presets) { [weak self] durations in
+            self?.savePresets(durations)
         }
+    }
 
-        // Saving the defaults forgets the choice, so a later version's defaults apply.
+    /// Saving the defaults forgets the choice, so a later version's defaults apply.
+    private func savePresets(_ durations: [TimerDuration]) {
         if durations == TimerPresets.defaults {
             UserDefaults.standard.removeObject(forKey: Self.presetsKey)
         } else {
