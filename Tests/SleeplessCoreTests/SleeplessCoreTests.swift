@@ -85,7 +85,7 @@ struct SudoersRuleTests {
             try index(#"/bin/link "$tmp" "$rule""#),
             try index("published=1"),
             try index("/usr/sbin/visudo -cq > /dev/null || fail"),
-            try index("/usr/bin/sudo -n -l -U 'suhel' | /usr/bin/grep -qF '\(SudoersRule.grant)' || fail"),
+            try index("/usr/bin/sudo -n -l -U 'suhel' | /usr/bin/grep -qF '(root) \(SudoersRule.grant)' || fail"),
             try index("verified=1"),
         ]
 
@@ -100,7 +100,7 @@ struct SudoersRuleTests {
         // pmset only appears inside the rule text and the read-only `sudo -l -U` check.
         let pmsetLines = script.split(separator: "\n").filter { $0.contains("/usr/bin/pmset") }
         #expect(pmsetLines.count == 2)
-        #expect(pmsetLines.allSatisfy { $0.contains("'\(SudoersRule.grant)'") || $0.hasPrefix("printf '%s\\n' ") })
+        #expect(pmsetLines.allSatisfy { $0.contains("'(root) \(SudoersRule.grant)'") || $0.hasPrefix("printf '%s\\n' ") })
 
         #expect(!script.contains("mv "))
         #expect(!script.contains("/bin/ln "))

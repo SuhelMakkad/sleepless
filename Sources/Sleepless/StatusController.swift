@@ -234,7 +234,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return true
         }
 
-        showError("Couldn’t Confirm the Change", "The setting was saved, but macOS hasn’t applied it yet. Until the Sleepless icon changes, assume your Mac still behaves as before.")
+        let confirmation = target ? "Stays awake, even with the lid closed." : "Sleeps normally."
+        let fallback = target ? "your Mac may still sleep" : "your Mac still won’t sleep"
+
+        showError(
+            "Couldn’t Confirm the Change",
+            "macOS saved the change but hasn’t confirmed it’s in effect. Until the Sleepless menu says “\(confirmation)”, assume \(fallback)."
+        )
         return false
     }
 

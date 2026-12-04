@@ -39,8 +39,8 @@ public enum SudoersRule {
     /// It refuses an unprotected `/etc/sudoers.d` and never replaces an existing
     /// entry. The rule is staged under a name sudo ignores, validated, and linked
     /// into place with `link(2)`. Then the whole sudo policy is validated, and
-    /// `sudo -l -U` (run as root, read-only) must list the rule's exact grant for the
-    /// user, which proves the active policy loaded it. Nothing runs `pmset`, so
+    /// `sudo -l -U` (run as root, read-only) must list the rule's exact grant, run as
+    /// root, for the user, which proves the active policy loaded it. Nothing runs `pmset`, so
     /// setup can't change the sleep setting. Until those checks pass, the exit trap
     /// removes the published rule. Returns `nil` if the username is unsafe.
     ///
@@ -82,7 +82,7 @@ public enum SudoersRule {
             /bin/link "$tmp" "$rule"
             published=1
             /usr/sbin/visudo -cq > /dev/null || fail 'Your sudo configuration didn’t validate with the new rule, so it was removed.'
-            /usr/bin/sudo -n -l -U '\(username)' | /usr/bin/grep -qF '\(grant)' || fail 'macOS didn’t load the password-free rule, so it was removed. Your sudo configuration may not include /etc/sudoers.d.'
+            /usr/bin/sudo -n -l -U '\(username)' | /usr/bin/grep -qF '(root) \(grant)' || fail 'macOS didn’t load the password-free rule, so it was removed. Your sudo configuration may not include /etc/sudoers.d.'
             verified=1
             """
     }
