@@ -35,7 +35,7 @@ uninstall:
 		exit 1; \
 	fi
 	rm -rf /Applications/Sleepless.app
-	@pmset -g | awk '$$1 == "SleepDisabled" { print "Sleep is " ($$2 == 1 ? "still disabled: run sudo pmset -a disablesleep 0" : "enabled") }'
+	@pmset -g | awk '$$1 == "SleepDisabled" { print "Saved sleep setting: " ($$2 == 1 ? "disabled. Run sudo pmset -a disablesleep 0 to allow sleep." : "sleep allowed.") }'
 
 icon:
 	swift scripts/make-icon.swift Resources/AppIcon.icns

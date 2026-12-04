@@ -70,7 +70,10 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         menu.addItem(openAtLoginItem)
         menu.addItem(.separator())
 
-        quitItem.action = #selector(NSApplication.terminate(_:))
+        // Targets self so validateMenuItem can disable it while busy; the actual
+        // quit still goes through applicationShouldTerminate.
+        quitItem.target = self
+        quitItem.action = #selector(quitFromMenu)
         menu.addItem(quitItem)
     }
 
@@ -231,7 +234,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return true
         }
 
-        showError("Couldn’t Confirm the Change", "The command ran, but macOS still reports the old setting. Check with “pmset -g”.")
+        showError("Couldn’t Confirm the Change", "The setting was saved, but macOS hasn’t applied it yet. Until the Sleepless icon changes, assume your Mac still behaves as before.")
         return false
     }
 
@@ -375,6 +378,10 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     // MARK: - Quitting
 
+    @objc private func quitFromMenu() {
+        NSApp.terminate(nil)
+    }
+
     /// Every quit, whether from the menu, ⌘Q or a Quit Apple event, lands here.
     /// The setting outlives the app, so don't let the icon vanish while sleep may
     /// still be off without saying so. Logout, restart and shutdown aren't held up.
@@ -402,8 +409,8 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             alert.messageText = "Your Mac still won’t sleep"
             alert.informativeText = "Sleep stays off after Sleepless quits, even with the lid closed."
         } else {
-            alert.messageText = "Sleepless can’t read the sleep setting"
-            alert.informativeText = "Your Mac may not sleep after Sleepless quits. Check with “pmset -g” before you close the lid."
+            alert.messageText = "Sleepless can’t confirm your Mac will sleep"
+            alert.informativeText = "macOS isn’t reporting the live sleep setting, so sleep may still be off after Sleepless quits, even with the lid closed."
         }
 
         alert.addButton(withTitle: "Allow Sleep and Quit")

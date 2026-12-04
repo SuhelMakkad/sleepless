@@ -44,6 +44,13 @@ struct SudoersRuleTests {
         #expect(SudoersRule.installScript(for: name) == nil)
     }
 
+    @Test func verificationLooksForTheRulesOwnGrant() throws {
+        let lines = try #require(SudoersRule.lines(for: "suhel"))
+
+        #expect(SudoersRule.grant == "NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1")
+        #expect(lines.last?.hasSuffix(" " + SudoersRule.grant) == true)
+    }
+
     @Test func ruleAllowsOnlyTheTwoCommands() throws {
         let lines = try #require(SudoersRule.lines(for: "suhel"))
         let rules = lines.filter { !$0.hasPrefix("#") }
@@ -70,14 +77,15 @@ struct SudoersRuleTests {
             try index("trap cleanup EXIT"),
             try index("case \"$mode\" in [0-7][0-7][0-7])"),
             try index(#"[ "$owner" = 0 ] && [ $(( 0$mode & 022 )) = 0 ]"#),
-            try index(#"[ -z "$(/bin/ls -lde "$dir" | /usr/bin/sed 1d)" ]"#),
+            try index(#"listing=$(/bin/ls -lde "$dir")"#),
+            try index(#"[ -z "$(printf '%s\n' "$listing" | /usr/bin/sed -n 2p)" ]"#),
             try index(#"[ ! -e "$rule" ] && [ ! -L "$rule" ]"#),
             try index(#"tmp=$(/usr/bin/mktemp "$dir/.sleepless."#),
             try index(#"/usr/sbin/visudo -csqf "$tmp""#),
             try index(#"/bin/link "$tmp" "$rule""#),
             try index("published=1"),
             try index("/usr/sbin/visudo -cq > /dev/null || fail"),
-            try index("/usr/bin/sudo -u 'suhel' /usr/bin/sudo -n -k -l /usr/bin/pmset -a disablesleep \"$value\""),
+            try index("/usr/bin/sudo -n -l -U 'suhel' | /usr/bin/grep -qF '\(SudoersRule.grant)' || fail"),
             try index("verified=1"),
         ]
 
@@ -89,10 +97,10 @@ struct SudoersRuleTests {
     @Test func installNeverChangesTheSettingOrReplacesAFile() throws {
         let script = try #require(SudoersRule.installScript(for: "suhel"))
 
-        // `sudo -l` checks permission without running pmset; nothing else runs it.
-        let pmsetRuns = script.split(separator: "\n").filter { $0.contains("/usr/bin/pmset") }
-        #expect(pmsetRuns.count == 2)
-        #expect(pmsetRuns.allSatisfy { $0.contains("NOPASSWD") || $0.contains("sudo -n -k -l /usr/bin/pmset") })
+        // pmset only appears inside the rule text and the read-only `sudo -l -U` check.
+        let pmsetLines = script.split(separator: "\n").filter { $0.contains("/usr/bin/pmset") }
+        #expect(pmsetLines.count == 2)
+        #expect(pmsetLines.allSatisfy { $0.contains("'\(SudoersRule.grant)'") || $0.hasPrefix("printf '%s\\n' ") })
 
         #expect(!script.contains("mv "))
         #expect(!script.contains("/bin/ln "))

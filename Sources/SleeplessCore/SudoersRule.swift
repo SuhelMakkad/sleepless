@@ -27,14 +27,10 @@ public enum SudoersRule {
             return nil
         }
 
-        let commands = [false, true]
-            .map { PmsetCommand.commandLine(sleepDisabled: $0) }
-            .joined(separator: ", ")
-
         return [
             "# Managed by Sleepless (https://github.com/SuhelMakkad/sleepless).",
             "# Lets \(username) turn sleep on and off without a password. Delete this file to revoke.",
-            "\(username) ALL=(root) NOPASSWD: \(commands)",
+            "\(username) ALL=(root) \(grant)",
         ]
     }
 
@@ -42,16 +38,18 @@ public enum SudoersRule {
     ///
     /// It refuses an unprotected `/etc/sudoers.d` and never replaces an existing
     /// entry. The rule is staged under a name sudo ignores, validated, and linked
-    /// into place with `link(2)`. Then the whole sudo policy is validated and the
-    /// user's permission for both commands is checked with `sudo -l`, which never
-    /// runs them, so setup can't change the sleep setting. Until those checks pass,
-    /// the exit trap removes the published rule. Returns `nil` if the username is unsafe.
+    /// into place with `link(2)`. Then the whole sudo policy is validated, and
+    /// `sudo -l -U` (run as root, read-only) must list the rule's exact grant for the
+    /// user, which proves the active policy loaded it. Nothing runs `pmset`, so
+    /// setup can't change the sleep setting. Until those checks pass, the exit trap
+    /// removes the published rule. Returns `nil` if the username is unsafe.
+    ///
+    /// A later sudoers entry could still override the grant. That fails safe: the
+    /// app's `sudo -n -k` toggle fails and it falls back to the password dialog.
     public static func installScript(for username: String) -> String? {
         guard let lines = lines(for: username) else {
             return nil
         }
-
-        let pmset = PmsetCommand.executable
 
         return """
             set -eu
@@ -73,7 +71,8 @@ public enum SudoersRule {
             mode=$(/usr/bin/stat -f %Lp "$dir")
             case "$mode" in [0-7][0-7][0-7]) ;; *) fail 'Couldn’t read the permissions of /etc/sudoers.d, so nothing was changed.' ;; esac
             [ "$owner" = 0 ] && [ $(( 0$mode & 022 )) = 0 ] || fail '/etc/sudoers.d isn’t protected, so nothing was changed.'
-            [ -z "$(/bin/ls -lde "$dir" | /usr/bin/sed 1d)" ] || fail '/etc/sudoers.d has extra access rules, so nothing was changed.'
+            listing=$(/bin/ls -lde "$dir")
+            [ -z "$(printf '%s\\n' "$listing" | /usr/bin/sed -n 2p)" ] || fail '/etc/sudoers.d has extra access rules, so nothing was changed.'
             [ ! -e "$rule" ] && [ ! -L "$rule" ] || fail '/etc/sudoers.d/sleepless already exists, so nothing was changed.'
             tmp=$(/usr/bin/mktemp "$dir/.sleepless.XXXXXX")
             printf '%s\\n' \(quoted(lines)) > "$tmp"
@@ -83,9 +82,7 @@ public enum SudoersRule {
             /bin/link "$tmp" "$rule"
             published=1
             /usr/sbin/visudo -cq > /dev/null || fail 'Your sudo configuration didn’t validate with the new rule, so it was removed.'
-            for value in 0 1; do
-              /usr/bin/sudo -u '\(username)' /usr/bin/sudo -n -k -l \(pmset) -a disablesleep "$value" > /dev/null || fail 'macOS didn’t accept the password-free rule, so it was removed. Your sudo configuration may override /etc/sudoers.d.'
-            done
+            /usr/bin/sudo -n -l -U '\(username)' | /usr/bin/grep -qF '\(grant)' || fail 'macOS didn’t load the password-free rule, so it was removed. Your sudo configuration may not include /etc/sudoers.d.'
             verified=1
             """
     }
@@ -109,6 +106,15 @@ public enum SudoersRule {
             fi
             /bin/rm -f "$rule"
             """
+    }
+
+    /// The grant as `sudo -l` prints it: tags, then the commands joined by ", ".
+    static var grant: String {
+        let commands = [false, true]
+            .map { PmsetCommand.commandLine(sleepDisabled: $0) }
+            .joined(separator: ", ")
+
+        return "NOPASSWD: \(commands)"
     }
 
     /// Single-quotes each line for `printf`. Safe because `lines(for:)` only embeds
