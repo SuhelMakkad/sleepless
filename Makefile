@@ -2,7 +2,7 @@
 TESTING_PLUGINS := $(abspath $(dir $(shell xcrun --find swift))../lib/swift/host/plugins/testing)
 TEST_FLAGS := $(if $(wildcard $(TESTING_PLUGINS)),-Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS))
 
-.PHONY: build test run install uninstall icon clean
+.PHONY: build test run install uninstall icon clean xcode-project build-widgets install-widgets
 
 build:
 	./scripts/build-app.sh
@@ -16,6 +16,22 @@ run: build
 
 install: build
 	-pkill -x Sleepless
+	rm -rf /Applications/Sleepless.app
+	ditto build/Sleepless.app /Applications/Sleepless.app
+	open /Applications/Sleepless.app
+
+# The build with the desktop widget and Control Center control. Needs full Xcode, XcodeGen
+# and a development team; see "Widget and Control Center" in the README.
+xcode-project:
+	xcodegen generate
+
+build-widgets:
+	./scripts/build-xcode.sh
+
+# Also stops the old widget extension, which widget hosts otherwise keep using.
+install-widgets: build-widgets
+	-pkill -x Sleepless
+	-pkill -x SleeplessWidgets
 	rm -rf /Applications/Sleepless.app
 	ditto build/Sleepless.app /Applications/Sleepless.app
 	open /Applications/Sleepless.app
@@ -41,4 +57,4 @@ icon:
 	swift scripts/make-icon.swift Resources/AppIcon.icns
 
 clean:
-	rm -rf .build build
+	rm -rf .build build Sleepless.xcodeproj

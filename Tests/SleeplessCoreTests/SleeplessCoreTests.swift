@@ -182,6 +182,46 @@ struct AppleScriptTests {
     }
 }
 
+@Suite("widget build")
+struct WidgetBuildTests {
+    private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    private func appBundleID() throws -> String {
+        let data = try Data(contentsOf: root.appendingPathComponent("Resources/Info.plist"))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+
+        return try #require(plist["CFBundleIdentifier"] as? String)
+    }
+
+    @Test func kindsAreDistinctAndNamespaced() throws {
+        let bundleID = try appBundleID()
+
+        #expect(WidgetKinds.status != WidgetKinds.control)
+        #expect(WidgetKinds.status.hasPrefix(bundleID + "."))
+        #expect(WidgetKinds.control.hasPrefix(bundleID + "."))
+    }
+
+    /// macOS only loads an embedded extension whose bundle ID extends its app's.
+    @Test func projectEmbedsTheExtensionUnderTheAppsBundleID() throws {
+        let bundleID = try appBundleID()
+        let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+
+        #expect(project.contains("PRODUCT_BUNDLE_IDENTIFIER: \(bundleID)\n"))
+        #expect(project.contains("PRODUCT_BUNDLE_IDENTIFIER: \(bundleID).widgets\n"))
+    }
+
+    @Test func buildScriptParses() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-n", root.appendingPathComponent("scripts/build-xcode.sh").path]
+
+        #expect((try? process.run()) != nil)
+        process.waitUntilExit()
+
+        #expect(process.terminationStatus == 0)
+    }
+}
+
 /// Runs a harmless command line in `/bin/sh` and returns its output.
 private func runShell(_ command: String) -> String? {
     let process = Process()
