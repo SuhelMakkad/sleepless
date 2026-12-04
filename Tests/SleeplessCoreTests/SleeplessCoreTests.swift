@@ -199,6 +199,110 @@ struct AppleScriptTests {
     }
 }
 
+@Suite("sleep timer")
+struct SleepTimerTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        return calendar
+    }()
+
+    private let locale = Locale(identifier: "en_US")
+
+    private func date(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    @Test(arguments: [
+        (1, "1 Minute"), (15, "15 Minutes"), (60, "1 Hour"), (90, "1 Hour 30 Minutes"),
+        (120, "2 Hours"), (121, "2 Hours 1 Minute"), (480, "8 Hours"),
+    ])
+    func titles(_ minutes: Int, _ title: String) throws {
+        #expect(try #require(TimerDuration(minutes: minutes)).title == title)
+    }
+
+    @Test(arguments: [0, -5, TimerDuration.maximumMinutes + 1])
+    func rejectsDurationsOutOfRange(_ minutes: Int) {
+        #expect(TimerDuration(minutes: minutes) == nil)
+    }
+
+    @Test func deadlineTodayShowsTheTimeOnly() {
+        #expect(TimerText.deadline(date(5, 15, 45), now: date(5, 14, 0), calendar: calendar, locale: locale) == "3:45\u{202F}PM")
+    }
+
+    @Test func deadlineTomorrowSaysSo() {
+        #expect(TimerText.deadline(date(6, 0, 30), now: date(5, 23, 0), calendar: calendar, locale: locale) == "tomorrow at 12:30\u{202F}AM")
+    }
+
+    @Test func deadlineThisWeekUsesTheWeekday() {
+        #expect(TimerText.deadline(date(8, 9, 0), now: date(5, 9, 0), calendar: calendar, locale: locale) == "Tuesday at 9:00\u{202F}AM")
+    }
+
+    @Test func deadlineLaterUsesTheDate() {
+        #expect(TimerText.deadline(date(12, 9, 0), now: date(5, 9, 0), calendar: calendar, locale: locale) == "Dec 12 at 9:00\u{202F}AM")
+    }
+
+    @Test(arguments: [
+        (0, 0, nil), (0, 1, 1), (1, 30, 90), (24, 0, 1440), (24, 1, nil), (0, 60, nil),
+        (-1, 0, nil), (0, -1, nil), (Int.max, 0, nil), (25, 0, nil),
+        (153_722_867_280_912_930, 8, nil), (Int.min, 0, nil), (0, Int.max, nil),
+    ] as [(Int, Int, Int?)])
+    func typedDurations(_ hours: Int, _ minutes: Int, _ total: Int?) {
+        #expect(TimerDuration(hours: hours, minutes: minutes)?.minutes == total)
+    }
+
+    @Test func deadlineCountsElapsedTime() throws {
+        let start = ContinuousClock.now
+        let now = date(5, 12, 0)
+        let deadline = TimerDeadline(after: try #require(TimerDuration(minutes: 60)), now: now, clock: start)
+
+        #expect(deadline.date == date(5, 13, 0))
+        #expect(!deadline.isDue(clock: start + .seconds(3599)))
+        #expect(deadline.isDue(clock: start + .seconds(3600)))
+    }
+
+    @Test func clockChangesKeepTheTimeLeft() throws {
+        let start = ContinuousClock.now
+        var deadline = TimerDeadline(after: try #require(TimerDuration(minutes: 60)), now: date(5, 12, 0), clock: start)
+
+        // Ten minutes in, the clock jumps forward two hours: 50 minutes are still left.
+        deadline.clockChanged(now: date(5, 14, 10), clock: start + .seconds(600))
+
+        #expect(deadline.date == date(5, 15, 0))
+        #expect(!deadline.isDue(clock: start + .seconds(600)))
+        #expect(deadline.isDue(clock: start + .seconds(3600)))
+    }
+
+    @Test func restoredDeadlinesUseTheWallClock() {
+        let start = ContinuousClock.now
+        let now = date(5, 12, 0)
+
+        #expect(TimerDeadline(restoring: date(5, 11, 0), now: now, clock: start).isDue(clock: start))
+        #expect(!TimerDeadline(restoring: date(5, 12, 30), now: now, clock: start).isDue(clock: start + .seconds(1799)))
+        #expect(TimerDeadline(restoring: date(5, 12, 30), now: now, clock: start).isDue(clock: start + .seconds(1800)))
+    }
+
+    @Test func presetsAreSortedUniqueAndCapped() {
+        let presets = TimerPresets.normalized([240, 30, 30, 0, 99999, 15, 60, 120, 480, 5])
+
+        #expect(presets.map(\.minutes) == [5, 15, 30, 60, 120])
+    }
+
+    @Test func missingOrUnusablePresetsFallBackToDefaults() {
+        #expect(TimerPresets.normalized(nil) == TimerPresets.defaults)
+        #expect(TimerPresets.normalized([]) == TimerPresets.defaults)
+        #expect(TimerPresets.normalized([0, -1, 2000]) == TimerPresets.defaults)
+    }
+
+    @Test func defaultsAndChoicesAreValidAndSorted() {
+        #expect(TimerPresets.defaults.count == TimerPresets.limit)
+        #expect(TimerPresets.normalized(TimerPresets.defaults.map(\.minutes)) == TimerPresets.defaults)
+        #expect(TimerPresets.choices == TimerPresets.choices.sorted())
+        #expect(Set(TimerPresets.defaults).isSubset(of: TimerPresets.choices))
+        #expect(TimerPresets.choices.last?.minutes == TimerDuration.maximumMinutes)
+    }
+}
+
 @Suite("widget build")
 struct WidgetBuildTests {
     private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
