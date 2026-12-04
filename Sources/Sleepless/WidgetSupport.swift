@@ -6,18 +6,14 @@ import WidgetKit
 
 private let log = Logger(subsystem: "com.suhelmakkad.sleepless", category: "widgets")
 
-/// Links the menu bar app to its widget and Control Center control. Only the Xcode
-/// build, which embeds the widget extension, compiles this.
+/// Connects the app to its desktop widget and Control Center control: reloads them
+/// when the setting changes, and runs their intent.
 @MainActor
 enum WidgetSupport {
     static func connect(_ controller: StatusController) {
         controller.onSettingChange = { value in
             log.notice("Setting changed to \(String(describing: value)); reloading widgets")
-            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKinds.status)
-
-            if #available(macOS 26.0, *) {
-                ControlCenter.shared.reloadControls(ofKind: WidgetKinds.control)
-            }
+            reload()
         }
 
         if #available(macOS 27.0, *) {
@@ -28,10 +24,27 @@ enum WidgetSupport {
                     throw SleepIntentError.appUnavailable
                 }
 
-                guard await controller.change(sleepDisabled: target) else {
+                switch await controller.change(sleepDisabled: target) {
+                case .applied:
+                    return
+                case .busy:
+                    throw SleepIntentError.busy
+                case .notApplied:
                     throw SleepIntentError.notApplied
                 }
             }
+        }
+
+        // The setting may have changed while Sleepless wasn't running, and the
+        // controller only reports changes from here on.
+        reload()
+    }
+
+    private static func reload() {
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKinds.status)
+
+        if #available(macOS 26.0, *) {
+            ControlCenter.shared.reloadControls(ofKind: WidgetKinds.control)
         }
     }
 }

@@ -1,7 +1,8 @@
 import AppIntents
 
-/// Turns `pmset disablesleep` on or off. The desktop widget and the Control Center
-/// control both use it, and it's also offered to Shortcuts.
+/// Turns `pmset disablesleep` on or off for the desktop widget and the Control Center
+/// control. It isn't offered to Shortcuts or Spotlight, so only those two can run it,
+/// and only while the Mac is unlocked.
 ///
 /// The widget extension is sandboxed and can't run `sudo` or show the administrator
 /// dialog, so the intent only ever runs in the Sleepless app, which does the change.
@@ -10,6 +11,8 @@ struct SetSleepPreventedIntent: SetValueIntent {
     static let title: LocalizedStringResource = "Prevent Sleep"
     static let description = IntentDescription("Keeps your Mac awake, even with the lid closed, or lets it sleep again.")
     static let allowedExecutionTargets: IntentExecutionTargets = .main
+    static let isDiscoverable = false
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Prevent Sleep")
     var value: Bool
@@ -43,18 +46,23 @@ enum SleepIntentBridge {
             throw SleepIntentError.appUnavailable
         }
 
+        // Past this point the change runs to completion, so don't start one nobody wants.
+        try Task.checkCancellation()
         try await handler(sleepDisabled)
     }
 }
 
 enum SleepIntentError: Error, CustomLocalizedStringResourceConvertible {
     case appUnavailable
+    case busy
     case notApplied
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .appUnavailable:
             "Open Sleepless to change the sleep setting."
+        case .busy:
+            "Sleepless is already changing the sleep setting."
         case .notApplied:
             "Sleepless couldn’t change the sleep setting."
         }

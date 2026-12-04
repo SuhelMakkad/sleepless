@@ -24,18 +24,37 @@ if ! command -v xcodegen > /dev/null; then
   exit 1
 fi
 
-# The team comes from DEVELOPMENT_TEAM, or else from the Apple Development certificate
-# that Xcode creates once you pick a team; its organizational unit is the Team ID.
+# The team comes from DEVELOPMENT_TEAM, or else from the Apple Development certificates
+# that Xcode creates once you pick a team; their organizational unit is the Team ID.
+certificate_teams() {
+  local pem="" line
+
+  while IFS= read -r line; do
+    pem+="$line"$'\n'
+
+    if [[ $line == "-----END CERTIFICATE-----" ]]; then
+      openssl x509 -noout -subject -nameopt multiline <<< "$pem" 2> /dev/null \
+        | awk -F' = ' '/organizationalUnitName/ { print $2; exit }' || true
+      pem=""
+    fi
+  done < <(security find-certificate -a -c "Apple Development" -p 2> /dev/null || true)
+}
+
 team=${DEVELOPMENT_TEAM:-}
 
 if [[ -z $team ]]; then
-  team=$(security find-certificate -c "Apple Development" -p 2> /dev/null \
-    | openssl x509 -noout -subject -nameopt multiline 2> /dev/null \
-    | awk -F' = ' '/organizationalUnitName/ { print $2; exit }')
+  teams=$(certificate_teams | sort -u)
+
+  if [[ $(grep -c . <<< "$teams") -gt 1 ]]; then
+    echo "Found Apple Development certificates for more than one team ($(paste -sd, - <<< "$teams")). Set DEVELOPMENT_TEAM to the one to sign with." >&2
+    exit 1
+  fi
+
+  team=$teams
 fi
 
 if [[ -z $team ]]; then
-  echo "The widget build needs a development team. Sign in to Xcode (Settings > Apple Accounts), then build once with DEVELOPMENT_TEAM=<your Team ID>, or pick the team in Sleepless.xcodeproj's Signing & Capabilities." >&2
+  echo "The widget build needs a development team. Sign in to Xcode (Settings > Apple Accounts), then run make xcode-project, open Sleepless.xcodeproj and pick your team under the Sleepless target's Signing & Capabilities, or set DEVELOPMENT_TEAM to your Team ID." >&2
   exit 1
 fi
 
