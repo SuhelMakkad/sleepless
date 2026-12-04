@@ -268,12 +268,6 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
 
         if !ran {
-            // Don't ask for a password for a widget or Control Center request that
-            // has since been cancelled.
-            guard !Task.isCancelled else {
-                return .cancelled
-            }
-
             let prompt = target
                 ? "Sleepless wants to keep your Mac awake, even with the lid closed."
                 : "Sleepless wants to let your Mac sleep again."
@@ -328,12 +322,17 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     }
 
     /// Runs `script` as root via the system authentication dialog. A failure is
-    /// shown in an alert titled `errorTitle`; cancelling is silent.
+    /// shown in an alert titled `errorTitle`; cancelling is silent. A cancelled task,
+    /// such as a widget or Control Center request that was given up, runs nothing.
     private func runAsAdministrator(_ script: String, prompt: String, errorTitle: String) async -> AdministratorScript.Outcome {
         // Let the menu finish closing so the dialog isn't stacked on top of it.
         if isMenuOpen {
             menu.cancelTracking()
             try? await Task.sleep(for: .milliseconds(200))
+        }
+
+        guard !Task.isCancelled else {
+            return .cancelled
         }
 
         NSApp.activate()
@@ -538,9 +537,11 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         render()
 
         Task {
-            let allowed = await apply(sleepDisabled: false) == .applied
+            await apply(sleepDisabled: false)
             endOperation()
-            NSApp.reply(toApplicationShouldTerminate: allowed)
+
+            // macOS may confirm the change after the wait, while an alert is still open.
+            NSApp.reply(toApplicationShouldTerminate: sleepDisabled == false)
         }
     }
 
