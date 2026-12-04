@@ -1,4 +1,5 @@
 import AppKit
+import SleeplessCore
 
 /// The top row of the menu, laid out like the Wi‑Fi and Bluetooth menus:
 /// a bold title with a switch on the right and a one-line status underneath.
@@ -56,7 +57,8 @@ final class SleepHeaderView: NSView {
     ///   - sleepDisabled: the confirmed live setting, or `nil` if unknown.
     ///   - pending: the value being applied, if a change is in flight.
     ///   - isBusy: whether any privileged operation is running.
-    func update(sleepDisabled: Bool?, pending: Bool?, isBusy: Bool) {
+    ///   - timer: the timer that allows sleep again, if any.
+    func update(sleepDisabled: Bool?, pending: Bool?, isBusy: Bool, timer: TimerStatus) {
         toggle.state = (pending ?? sleepDisabled) == true ? .on : .off
         toggle.isEnabled = !isBusy
 
@@ -66,12 +68,26 @@ final class SleepHeaderView: NSView {
         case (false?, _):
             detailLabel.stringValue = "Allowing sleep…"
         case (nil, true?):
-            detailLabel.stringValue = "Stays awake, even with the lid closed."
+            switch timer {
+            case .endsAt(let date):
+                detailLabel.stringValue = "Stays awake until \(TimerText.deadline(date, now: .now))."
+            case .endFailed:
+                detailLabel.stringValue = "Timer ended. Sleep is still prevented."
+            case .none:
+                detailLabel.stringValue = "Stays awake, even with the lid closed."
+            }
         case (nil, false?):
             detailLabel.stringValue = "Sleeps normally."
         case (nil, nil):
             detailLabel.stringValue = "Couldn’t read the current setting."
         }
+    }
+
+    enum TimerStatus {
+        case none
+        case endsAt(Date)
+        /// The timer ended but couldn't allow sleep without a password.
+        case endFailed
     }
 
     @objc private func switchChanged() {

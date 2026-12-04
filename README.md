@@ -2,7 +2,7 @@
 
 A native macOS menu bar toggle for `pmset disablesleep`, which keeps your Mac awake even with the lid closed.
 
-Sleepless puts a cup in your menu bar. It steams while sleep is prevented, so you can tell at a glance whether your Mac will sleep in your bag. Click it for a menu laid out like the Wi‑Fi and Bluetooth menus, with a **Prevent Sleep** switch at the top.
+Sleepless puts a cup in your menu bar. It steams while sleep is prevented, so you can tell at a glance whether your Mac will sleep in your bag. Click it for a menu laid out like the Wi‑Fi and Bluetooth menus, with a **Prevent Sleep** switch at the top and timers that let your Mac sleep again on their own.
 
 | Menu bar | Meaning |
 | --- | --- |
@@ -24,6 +24,19 @@ cd sleepless && make install
 This builds `Sleepless.app`, signs it ad hoc, copies it to `/Applications` and opens it. Choose **Open at Login** in its menu to keep it running.
 
 On macOS 27 or later you can build it with a desktop widget and a Control Center control instead; see [Widget and Control Center](#widget-and-control-center).
+
+## Timers
+
+Under **Keep Awake For**, choose how long to keep your Mac awake. Sleepless turns **Prevent Sleep** on if it’s off, and the timer starts once macOS confirms it. When the timer ends, Sleepless allows sleep again. The switch on its own still means until you turn it off.
+
+While a timer runs, the menu says when it ends (“Stays awake until 3:45 PM.”), and so does the tooltip. Choosing another duration resets the timer from now, which is why the section reads **Reset Timer For**. **Keep Awake Without a Timer** cancels the timer and leaves sleep prevented.
+
+- **Custom…** takes any duration from 1 minute to 24 hours.
+- **Edit Timer Presets…** chooses one to five durations for the menu. The defaults are 30 minutes and 1, 2, 4 and 8 hours.
+
+A timer usually ends while you’re away with the lid closed, so nobody is there to type a password. That’s why timers need **Don’t Ask for Password**, and only ever change the setting through it. The first timer explains this and offers to turn it on, with the same single administrator prompt as the menu item. If the rule doesn’t work when the timer ends, for example because another sudo rule overrides it, the timer can’t allow sleep. Sleepless never leaves a password prompt waiting for you; the menu says “Timer ended. Sleep is still prevented.” instead, and the switch turns it off as usual.
+
+While Sleepless is running, a timer counts the time that passes, so changing the clock moves its end time rather than shortening or stretching it. Whenever Sleepless sees prevention turned off, the timer is cancelled, whether that was the switch, the widget, Control Center or Terminal. Turning off **Don’t Ask for Password** during a timer cancels it too, after asking. The end time is saved, so a timer carries on if Sleepless crashes or is killed, or your Mac restarts. At the next launch, Sleepless picks it up again by the clock, or allows sleep straight away if it has already ended. Quitting Sleepless cancels the timer, and the quit alert says so.
 
 ## How it changes the setting
 

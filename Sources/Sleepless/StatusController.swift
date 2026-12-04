@@ -8,6 +8,11 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
     private let header = SleepHeaderView()
+    private let timerSectionItem = NSMenuItem.sectionHeader(title: "Keep Awake For")
+    private var presetItems: [NSMenuItem] = []
+    private let customTimerItem = NSMenuItem(title: "Custom…", action: nil, keyEquivalent: "")
+    private let noTimerItem = NSMenuItem(title: "Keep Awake Without a Timer", action: nil, keyEquivalent: "")
+    private let editPresetsItem = NSMenuItem(title: "Edit Timer Presets…", action: nil, keyEquivalent: "")
     private let passwordFreeItem = NSMenuItem(title: "Don’t Ask for Password", action: nil, keyEquivalent: "")
     private let openAtLoginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
     private let quitItem = NSMenuItem(title: "Quit Sleepless", action: nil, keyEquivalent: "q")
@@ -24,6 +29,40 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private var isBusy = false
 
     private var isMenuOpen = false
+
+    /// When the running timer allows sleep again; `nil` when there's no timer.
+    /// Its date is saved, so a crash, `pkill` or restart picks it up again.
+    private var deadline: TimerDeadline? {
+        didSet {
+            guard deadline != oldValue else {
+                return
+            }
+
+            UserDefaults.standard.set(deadline?.date, forKey: Self.deadlineKey)
+            armDeadline()
+        }
+    }
+
+    /// Set when a timer ended but couldn't allow sleep without a password. The
+    /// menu says so until sleep is allowed or another timer starts.
+    private var timerEndFailed = false
+
+    private static let deadlineKey = "timerDeadline"
+    private static let presetsKey = "timerPresets"
+    private static let customMinutesKey = "customTimerMinutes"
+
+    /// The durations listed in the menu.
+    private var presets: [TimerDuration] {
+        get { TimerPresets.normalized(UserDefaults.standard.array(forKey: Self.presetsKey) as? [Int]) }
+        set { UserDefaults.standard.set(newValue.map(\.minutes), forKey: Self.presetsKey) }
+    }
+
+    /// Fires at the deadline. The 5-second refresh and the wake check back it up,
+    /// since run-loop timers don't count time asleep.
+    private var deadlineTimer: Timer?
+
+    /// Held while a timer runs so App Nap can't put off allowing sleep.
+    private var timerActivity: NSObjectProtocol?
 
     /// Called whenever the confirmed setting changes, however it was changed.
     var onSettingChange: ((Bool?) -> Void)?
@@ -49,6 +88,10 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             self?.requestChange(sleepDisabled: value)
         }
 
+        // A deadline that passed while Sleepless wasn't running ends on the first refresh.
+        deadline = (UserDefaults.standard.object(forKey: Self.deadlineKey) as? Date).map { TimerDeadline(restoring: $0) }
+        armDeadline()
+
         refresh()
         startObserving()
     }
@@ -62,6 +105,22 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         headerItem.view = header
         menu.addItem(headerItem)
         menu.addItem(.separator())
+
+        // The presets go between the section header and Custom…; see rebuildPresetItems.
+        menu.addItem(timerSectionItem)
+
+        customTimerItem.target = self
+        customTimerItem.action = #selector(chooseCustomTimer)
+        menu.addItem(customTimerItem)
+
+        noTimerItem.target = self
+        noTimerItem.action = #selector(keepAwakeWithoutTimer)
+        menu.addItem(noTimerItem)
+        menu.addItem(.separator())
+
+        editPresetsItem.target = self
+        editPresetsItem.action = #selector(editTimerPresets)
+        menu.addItem(editPresetsItem)
 
         passwordFreeItem.target = self
         passwordFreeItem.action = #selector(togglePasswordFree)
@@ -78,9 +137,29 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         quitItem.target = self
         quitItem.action = #selector(quitFromMenu)
         menu.addItem(quitItem)
+
+        rebuildPresetItems()
+    }
+
+    private func rebuildPresetItems() {
+        presetItems.forEach(menu.removeItem)
+
+        presetItems = presets.map { duration in
+            let item = NSMenuItem(title: duration.title, action: #selector(choosePresetTimer), keyEquivalent: "")
+            item.target = self
+            item.representedObject = duration.minutes
+            return item
+        }
+
+        let start = menu.index(of: timerSectionItem) + 1
+
+        for (offset, item) in presetItems.enumerated() {
+            menu.insertItem(item, at: start + offset)
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildPresetItems()
         refresh()
         // Mixed: something is at the rule path that this app didn't set up.
         // Choosing the item offers to remove it, which only works if it's ours.
@@ -104,8 +183,11 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         isMenuOpen = false
     }
 
+    /// Everything that needs the operation slot is disabled while it's held.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item === passwordFreeItem || item === quitItem ? !isBusy : true
+        let needsSlot = [passwordFreeItem, quitItem, customTimerItem, noTimerItem].contains { $0 === item } || presetItems.contains { $0 === item }
+
+        return needsSlot ? !isBusy : true
     }
 
     // MARK: - State
@@ -131,10 +213,24 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 self?.refresh()
             }
         }
+
+        // A timer keeps its time left when the clock changes, so its end time moves.
+        NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.deadline?.clockChanged()
+                self?.refresh()
+            }
+        }
     }
 
     /// Rereads the setting, unless an operation is in flight: its result wins.
-    private func refresh() {
+    /// Once sleep is allowed, however that happened, there's no timer left to run.
+    /// - Parameter endingDueTimer: whether a timer that's due may start allowing sleep.
+    private func refresh(endingDueTimer: Bool = true) {
         guard !isBusy else {
             return
         }
@@ -143,15 +239,38 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let changed = value != sleepDisabled
 
         sleepDisabled = value
+
+        if value == false {
+            noteSleepAllowed()
+        }
+
         render()
 
         if changed {
             onSettingChange?(value)
         }
+
+        if endingDueTimer {
+            endTimerIfDue()
+        }
+    }
+
+    /// Called whenever macOS confirms sleep is allowed: no timer is left to run.
+    private func noteSleepAllowed() {
+        deadline = nil
+        timerEndFailed = false
+    }
+
+    private var timerStatus: SleepHeaderView.TimerStatus {
+        if let deadline {
+            return .endsAt(deadline.date)
+        }
+
+        return timerEndFailed ? .endFailed : .none
     }
 
     private func render() {
-        header.update(sleepDisabled: sleepDisabled, pending: pendingValue, isBusy: isBusy)
+        header.update(sleepDisabled: sleepDisabled, pending: pendingValue, isBusy: isBusy, timer: timerStatus)
 
         let symbol: String
         let status: String
@@ -159,7 +278,14 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         switch sleepDisabled {
         case true?:
             symbol = "cup.and.heat.waves.fill"
-            status = "Sleep prevented"
+            switch timerStatus {
+            case .endsAt(let date):
+                status = "Sleep prevented until \(TimerText.deadline(date, now: .now))"
+            case .endFailed:
+                status = "Timer ended; sleep still prevented"
+            case .none:
+                status = "Sleep prevented"
+            }
         case false?:
             symbol = "cup.and.saucer"
             status = "Sleep allowed"
@@ -174,6 +300,12 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         statusItem.button?.image = image
         statusItem.button?.appearsDisabled = sleepDisabled == nil
         statusItem.button?.toolTip = "Sleepless — \(status)"
+
+        // A running timer: a new choice replaces it, or it can go away and leave sleep prevented.
+        let hasTimer = sleepDisabled == true && deadline != nil
+
+        timerSectionItem.title = hasTimer ? "Reset Timer For" : "Keep Awake For"
+        noTimerItem.isHidden = !hasTimer
     }
 
     // MARK: - Operations
@@ -195,6 +327,12 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         isBusy = false
         pendingValue = nil
         refresh()
+
+        // The refresh may have started another operation, such as a timer that's
+        // due; its own endOperation shows them then.
+        if !isBusy {
+            presentQueuedErrorsSoon()
+        }
     }
 
     // MARK: - Changing the setting
@@ -240,7 +378,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let outcome = await apply(sleepDisabled: target)
         endOperation()
 
-        // macOS may confirm the change after the wait, while an alert is still open.
+        // endOperation() read the live setting again, which may have caught up since the wait.
         if sleepDisabled == target {
             return .applied
         }
@@ -302,12 +440,36 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         return .notApplied
     }
 
+    private enum SilentOutcome {
+        case applied
+        case refused
+        case unconfirmed
+    }
+
+    /// Changes the setting only through the password-free rule: it never shows a
+    /// password prompt or an alert, for changes nobody may be there to answer.
+    /// `.refused` means the command didn't run; `.unconfirmed` that it ran but
+    /// macOS hasn't confirmed the new value. Caller holds the slot.
+    private func applySilently(sleepDisabled target: Bool) async -> SilentOutcome {
+        guard usesPasswordFreeRule, await PmsetCommand.runWithoutPassword(sleepDisabled: target) else {
+            return .refused
+        }
+
+        return await waitForLiveSetting(target) ? .applied : .unconfirmed
+    }
+
     /// `pmset` saves the setting before powerd applies it, so poll the live
     /// IORegistry value briefly. The saved value doesn't count as confirmation.
     /// The command has already run, so the wait ignores cancellation.
+    /// A confirmed Off ends the timer there and then, even if something turns
+    /// prevention back on before the operation finishes.
     private func waitForLiveSetting(_ target: Bool) async -> Bool {
         for _ in 0..<30 {
             if SleepSetting.liveValue() == target {
+                if !target {
+                    noteSleepAllowed()
+                }
+
                 return true
             }
 
@@ -348,57 +510,300 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         return outcome
     }
 
-    // MARK: - Password-free access
+    // MARK: - Timer
 
-    @objc private func togglePasswordFree() {
+    @objc private func choosePresetTimer(_ sender: NSMenuItem) {
+        guard let minutes = sender.representedObject as? Int, let duration = TimerDuration(minutes: minutes) else {
+            return
+        }
+
+        startTimer(duration)
+    }
+
+    @objc private func chooseCustomTimer() {
+        NSApp.activate()
+
+        let saved = UserDefaults.standard.integer(forKey: Self.customMinutesKey)
+        let initial = TimerDuration(minutes: saved) ?? TimerDuration(minutes: 60)!
+
+        guard let duration = TimerDialogs.customDuration(initial: initial, isReset: sleepDisabled == true && deadline != nil) else {
+            return
+        }
+
+        UserDefaults.standard.set(duration.minutes, forKey: Self.customMinutesKey)
+        startTimer(duration)
+    }
+
+    /// Ends the timer and leaves sleep prevented. Needs no authorization.
+    @objc private func keepAwakeWithoutTimer() {
+        guard !isBusy else {
+            NSSound.beep()
+            return
+        }
+
+        deadline = nil
+        render()
+    }
+
+    @objc private func editTimerPresets() {
+        NSApp.activate()
+
+        guard let durations = TimerDialogs.editPresets(presets) else {
+            return
+        }
+
+        // Saving the defaults forgets the choice, so a later version's defaults apply.
+        if durations == TimerPresets.defaults {
+            UserDefaults.standard.removeObject(forKey: Self.presetsKey)
+        } else {
+            presets = durations
+        }
+    }
+
+    /// Keeps the Mac awake for `duration`, then allows sleep. A timer has to end
+    /// while nobody is there to type a password, so it needs the password-free rule;
+    /// the first timer offers to set it up. The explanation is shown before the
+    /// operation slot is taken, so nothing waits on it.
+    private func startTimer(_ duration: TimerDuration) {
+        guard !isBusy else {
+            NSSound.beep()
+            return
+        }
+
+        var setupScript: String?
+
+        if !usesPasswordFreeRule {
+            guard let script = passwordFreeSetupScript(errorTitle: Self.timerErrorTitle), confirmPasswordFreeSetup(forTimer: true) else {
+                return
+            }
+
+            setupScript = script
+        }
+
         guard beginOperation() else {
             return
         }
 
         Task {
-            if SudoersRule.exists {
-                await removePasswordFreeAccess()
-            } else {
-                await installPasswordFreeAccess()
+            if let setupScript {
+                let installed = await installPasswordFreeAccess(setupScript, errorTitle: Self.timerErrorTitle)
+
+                guard installed else {
+                    endOperation()
+                    return
+                }
             }
 
+            await runTimer(duration)
             endOperation()
         }
     }
 
-    private func installPasswordFreeAccess() async {
-        let username = NSUserName()
+    private static let timerErrorTitle = "Couldn’t Start Timer"
 
-        guard let script = SudoersRule.installScript(for: username) else {
-            showError("Couldn’t Turn Off Password Prompts", "Sleepless can’t write a sudoers rule for the account name “\(username)”.")
+    /// Starts or resets the timer, turning prevention on first if it's off. Only
+    /// the password-free rule is used, so a timer never starts unless it can also
+    /// end without a password. The timer counts from when macOS confirms
+    /// prevention is on. Caller holds the slot.
+    private func runTimer(_ duration: TimerDuration) async {
+        let previous = (deadline, timerEndFailed)
+
+        // Saved before the command runs, so a crash right after it still ends the timer.
+        deadline = TimerDeadline(after: duration)
+
+        if SleepSetting.liveValue() == true {
+            timerEndFailed = false
             return
         }
 
+        pendingValue = true
+        render()
+
+        switch await applySilently(sleepDisabled: true) {
+        case .applied:
+            deadline = TimerDeadline(after: duration)
+            timerEndFailed = false
+        case .refused:
+            // Nothing changed, so whatever timer or warning there was still stands.
+            (deadline, timerEndFailed) = previous
+            showError(Self.timerErrorTitle, "Sleepless couldn’t change the setting without a password. Turn Don’t Ask for Password off and on again, then try again.")
+        case .unconfirmed:
+            // macOS may still apply it later, and then nothing would end it, so undo
+            // it. The Off is the last setting saved, so it wins even if macOS is slow
+            // to confirm it.
+            if await applySilently(sleepDisabled: false) == .applied {
+                showError(Self.timerErrorTitle, "macOS didn’t confirm that sleep is prevented, so Sleepless let your Mac sleep normally again.")
+            } else {
+                showError(Self.timerErrorTitle, "macOS hasn’t confirmed the change. Until the Sleepless menu says “Sleeps normally.” or shows a timer, assume your Mac may not sleep.")
+            }
+        }
+    }
+
+    private func armDeadline() {
+        deadlineTimer?.invalidate()
+        deadlineTimer = nil
+
+        guard let deadline else {
+            if let timerActivity {
+                ProcessInfo.processInfo.endActivity(timerActivity)
+                self.timerActivity = nil
+            }
+
+            return
+        }
+
+        if timerActivity == nil {
+            // Keeps timers on time without holding off sleep itself.
+            timerActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep,
+                reason: "Allowing sleep when the Sleepless timer ends"
+            )
+        }
+
+        let timer = Timer(fire: deadline.date, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refresh()
+            }
+        }
+
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        deadlineTimer = timer
+    }
+
+    /// Allows sleep once the deadline has passed. If another operation holds the
+    /// slot, its `endOperation` refreshes and lands back here. Nobody may be there,
+    /// so it never asks for a password or shows an alert; if it can't allow sleep,
+    /// the menu says so and the switch can still turn prevention off. The timer
+    /// ends either way, so nothing retries every few seconds.
+    private func endTimerIfDue() {
+        guard let deadline, deadline.isDue(), !isBusy else {
+            return
+        }
+
+        guard beginOperation() else {
+            return
+        }
+
+        pendingValue = false
+        render()
+
+        Task {
+            let outcome = await applySilently(sleepDisabled: false)
+
+            self.deadline = nil
+            timerEndFailed = outcome != .applied
+            endOperation()
+        }
+    }
+
+    // MARK: - Password-free access
+
+    @objc private func togglePasswordFree() {
+        if SudoersRule.exists {
+            // The timer couldn't end without the rule, and the password prompt
+            // could otherwise hold it up, so it ends first, with the user's say-so.
+            guard deadline == nil || confirmCancellingTimerForRevocation(), beginOperation() else {
+                return
+            }
+
+            deadline = nil
+            render()
+
+            Task {
+                await removePasswordFreeAccess()
+                endOperation()
+            }
+
+            return
+        }
+
+        let errorTitle = "Couldn’t Turn Off Password Prompts"
+
+        guard let script = passwordFreeSetupScript(errorTitle: errorTitle), confirmPasswordFreeSetup(forTimer: false), beginOperation() else {
+            return
+        }
+
+        Task {
+            await installPasswordFreeAccess(script, errorTitle: errorTitle)
+            endOperation()
+        }
+    }
+
+    private func confirmCancellingTimerForRevocation() -> Bool {
         NSApp.activate()
 
         let alert = NSAlert()
-        alert.messageText = "Turn sleep on and off without a password?"
-        alert.informativeText = """
-            Sleepless will add a rule to /etc/sudoers.d that lets your account run only “pmset -a disablesleep 0” and “pmset -a disablesleep 1” as root, without a password.
-
-            Any app running as you could use it to change this one setting. You can turn this off at any time from this menu.
-            """
-        alert.addButton(withTitle: "Continue")
+        alert.messageText = "Turn off Don’t Ask for Password?"
+        alert.informativeText = "Your timer can’t end without it, so Sleepless will cancel the timer. Your Mac stays awake until you turn Prevent Sleep off."
+        alert.addButton(withTitle: "Cancel Timer and Turn Off")
         alert.addButton(withTitle: "Cancel")
 
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            return
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// The script that installs the rule, or `nil` after explaining why it can't.
+    private func passwordFreeSetupScript(errorTitle: String) -> String? {
+        let username = NSUserName()
+
+        // A file this app didn't write. The removal script leaves it alone unless
+        // it's exactly what Sleepless would write, so don't promise the menu removes it.
+        guard !SudoersRule.exists else {
+            showError(errorTitle, "/etc/sudoers.d/sleepless already exists, but Sleepless didn’t set it up, so it won’t rely on it. Remove the file, then try again.")
+            return nil
         }
 
+        guard let script = SudoersRule.installScript(for: username) else {
+            showError(errorTitle, "Sleepless can’t write a sudoers rule for the account name “\(username)”.")
+            return nil
+        }
+
+        return script
+    }
+
+    /// Explains the rule and asks to go ahead.
+    /// - Parameter forTimer: whether a timer is waiting on it, which changes the wording.
+    private func confirmPasswordFreeSetup(forTimer: Bool) -> Bool {
+        NSApp.activate()
+
+        let rule = """
+            Sleepless will add a rule to /etc/sudoers.d that lets your account run only “pmset -a disablesleep 0” and “pmset -a disablesleep 1” as root, without a password.
+
+            Any app running as you could use it to change this one setting. You can turn this off at any time with Don’t Ask for Password in this menu.
+            """
+
+        let alert = NSAlert()
+
+        if forTimer {
+            alert.messageText = "Let timers end without a password?"
+            alert.informativeText = "When a timer ends, Sleepless allows sleep again, often while you’re away with the lid closed. That only works if it doesn’t need your password.\n\n" + rule
+            alert.addButton(withTitle: "Allow and Start Timer")
+        } else {
+            alert.messageText = "Turn sleep on and off without a password?"
+            alert.informativeText = rule
+            alert.addButton(withTitle: "Continue")
+        }
+
+        alert.addButton(withTitle: "Cancel")
+
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Installs the rule with one administrator prompt and returns whether it's
+    /// now in use. Caller holds the slot.
+    @discardableResult
+    private func installPasswordFreeAccess(_ script: String, errorTitle: String) async -> Bool {
         let outcome = await runAsAdministrator(
             script,
             prompt: "Sleepless wants to stop asking for your password when you turn sleep on or off.",
-            errorTitle: "Couldn’t Turn Off Password Prompts"
+            errorTitle: errorTitle
         )
 
         if case .succeeded = outcome, SudoersRule.exists {
             hasPasswordFreeConsent = true
         }
+
+        return usesPasswordFreeRule
     }
 
     private func removePasswordFreeAccess() async {
@@ -480,7 +885,9 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .terminateCancel
         }
 
-        refresh()
+        // A due timer would take the slot and refuse both buttons below; the
+        // alert covers it instead.
+        refresh(endingDueTimer: false)
 
         guard sleepDisabled != false else {
             return .terminateNow
@@ -490,12 +897,19 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         let alert = NSAlert()
 
-        if sleepDisabled == true {
+        if sleepDisabled == true && deadline != nil {
+            alert.messageText = "Your Mac still won’t sleep"
+            alert.informativeText = "Quitting cancels your timer, so sleep stays off after Sleepless quits, even with the lid closed."
+        } else if sleepDisabled == true {
             alert.messageText = "Your Mac still won’t sleep"
             alert.informativeText = "Sleep stays off after Sleepless quits, even with the lid closed."
         } else {
             alert.messageText = "Sleepless can’t confirm your Mac will sleep"
             alert.informativeText = "macOS isn’t reporting the live sleep setting, so sleep may still be off after Sleepless quits, even with the lid closed."
+
+            if deadline != nil {
+                alert.informativeText += " Quitting also cancels your timer."
+            }
         }
 
         alert.addButton(withTitle: "Allow Sleep and Quit")
@@ -508,7 +922,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         switch choice {
         case .alertFirstButtonReturn:
             // Sleep may have been allowed some other way while the alert was open.
-            refresh()
+            refresh(endingDueTimer: false)
 
             if !isBusy && sleepDisabled == false {
                 return .terminateNow
@@ -526,6 +940,8 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 return .terminateCancel
             }
 
+            // The user chose to leave sleep off; a later launch shouldn't end it.
+            deadline = nil
             return .terminateNow
         default:
             return .terminateCancel
@@ -542,7 +958,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             await apply(sleepDisabled: false)
             endOperation()
 
-            // macOS may confirm the change after the wait, while an alert is still open.
+            // endOperation() read the live setting again, which may have caught up since the wait.
             NSApp.reply(toApplicationShouldTerminate: sleepDisabled == false)
         }
     }
@@ -587,13 +1003,41 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     // MARK: - Errors
 
-    private func showError(_ title: String, _ message: String) {
-        NSApp.activate()
+    private var queuedErrors: [(title: String, message: String)] = []
 
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = message
-        alert.runModal()
+    /// Shows an alert once the current operation, if any, has finished. An alert
+    /// left open while the operation slot is held, or one running inside a Task,
+    /// would hold up everything else on the main actor, including a timer that's
+    /// due, for as long as nobody answers it.
+    private func showError(_ title: String, _ message: String) {
+        queuedErrors.append((title, message))
+
+        if !isBusy {
+            presentQueuedErrorsSoon()
+        }
+    }
+
+    /// Runs from a run-loop timer, outside any Task or main-queue block, so Tasks
+    /// keep running while the alert is open.
+    private func presentQueuedErrorsSoon() {
+        guard !queuedErrors.isEmpty else {
+            return
+        }
+
+        perform(#selector(presentQueuedErrors), with: nil, afterDelay: 0)
+    }
+
+    @objc private func presentQueuedErrors() {
+        while !isBusy, !queuedErrors.isEmpty {
+            let error = queuedErrors.removeFirst()
+
+            NSApp.activate()
+
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = error.title
+            alert.informativeText = error.message
+            alert.runModal()
+        }
     }
 }
