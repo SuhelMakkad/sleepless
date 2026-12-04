@@ -283,9 +283,9 @@ struct SleepTimerTests {
     }
 
     @Test func presetsAreSortedUniqueAndCapped() {
-        let presets = TimerPresets.normalized([240, 30, 30, 0, 99999, 15, 60, 120, 480, 5])
+        let presets = TimerPresets.normalized([240, 30, 30, 0, 99999, 15, 60, 120, 480, 5, 10, 20, 45, 90])
 
-        #expect(presets.map(\.minutes) == [5, 15, 30, 60, 120])
+        #expect(presets.map(\.minutes) == [5, 10, 15, 20, 30, 45, 60, 90])
     }
 
     @Test func missingOrUnusablePresetsFallBackToDefaults() {
@@ -294,12 +294,9 @@ struct SleepTimerTests {
         #expect(TimerPresets.normalized([0, -1, 2000]) == TimerPresets.defaults)
     }
 
-    @Test func defaultsAndChoicesAreValidAndSorted() {
-        #expect(TimerPresets.defaults.count == TimerPresets.limit)
+    @Test func defaultsAreValidAndSorted() {
+        #expect(TimerPresets.defaults.count < TimerPresets.limit)
         #expect(TimerPresets.normalized(TimerPresets.defaults.map(\.minutes)) == TimerPresets.defaults)
-        #expect(TimerPresets.choices == TimerPresets.choices.sorted())
-        #expect(Set(TimerPresets.defaults).isSubset(of: TimerPresets.choices))
-        #expect(TimerPresets.choices.last?.minutes == TimerDuration.maximumMinutes)
     }
 }
 

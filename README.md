@@ -32,7 +32,7 @@ Under **Keep Awake For**, choose how long to keep your Mac awake. Sleepless turn
 While a timer runs, the menu says when it ends (“Stays awake until 3:45 PM.”), and so does the tooltip. Choosing another duration resets the timer from now, which is why the section reads **Reset Timer For**. **Keep Awake Without a Timer** cancels the timer and leaves sleep prevented.
 
 - **Custom…** takes any duration from 1 minute to 24 hours.
-- **Edit Timer Presets…** chooses one to five durations for the menu. The defaults are 30 minutes and 1, 2, 4 and 8 hours.
+- **Edit Timer Presets…** opens a window with the menu’s durations. Remove one with its − button, or add your own of up to 24 hours; the menu holds up to eight. **Restore Defaults** brings back 30 minutes and 1, 2, 4 and 8 hours. Changes apply straight away.
 
 A timer usually ends while you’re away with the lid closed, so nobody is there to type a password. That’s why timers need **Don’t Ask for Password**, and only ever change the setting through it. The first timer explains this and offers to turn it on, with the same single administrator prompt as the menu item. If the rule doesn’t work when the timer ends, for example because another sudo rule overrides it, the timer can’t allow sleep. Sleepless never leaves a password prompt waiting for you; the menu says “Timer ended. Sleep is still prevented.” instead, and the switch turns it off as usual.
 
