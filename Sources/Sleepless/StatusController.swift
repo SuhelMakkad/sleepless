@@ -332,8 +332,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             try? await Task.sleep(for: .milliseconds(200))
         }
 
-        // Nothing suspends from here until the script is queued. Every caller holds the
-        // operation slot, so the queue is idle and the script starts right away.
+        // AdministratorScript.run checks again once it's running, right before queuing.
         guard !Task.isCancelled else {
             return .cancelled
         }

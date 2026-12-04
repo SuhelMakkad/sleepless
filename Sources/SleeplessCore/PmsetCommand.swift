@@ -15,12 +15,23 @@ public enum PmsetCommand {
 
     /// Runs the command through `sudo -n -k`, which never prompts and ignores cached
     /// sudo credentials, so only a `NOPASSWD` rule lets it through. Returns `false`
-    /// when sudo wants a password or the command fails.
+    /// when sudo wants a password, the command fails, or the task is cancelled.
     public static func runWithoutPassword(sleepDisabled: Bool) async -> Bool {
+        await launch("/usr/bin/sudo", ["-n", "-k", executable] + arguments(sleepDisabled: sleepDisabled))
+    }
+
+    /// Runs `path` and returns whether it exited with status 0. A cancelled task
+    /// launches nothing: the check comes after the hop off the caller's actor, and
+    /// nothing suspends between it and the launch.
+    static func launch(_ path: String, _ arguments: [String]) async -> Bool {
+        guard !Task.isCancelled else {
+            return false
+        }
+
         let process = Process()
 
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
-        process.arguments = ["-n", "-k", executable] + arguments(sleepDisabled: sleepDisabled)
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
