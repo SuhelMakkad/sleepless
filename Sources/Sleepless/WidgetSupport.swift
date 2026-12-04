@@ -29,6 +29,8 @@ enum WidgetSupport {
                     return
                 case .busy:
                     throw SleepIntentError.busy
+                case .cancelled:
+                    throw CancellationError()
                 case .notApplied:
                     throw SleepIntentError.notApplied
                 }

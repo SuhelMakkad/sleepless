@@ -216,6 +216,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     enum ExternalChangeResult {
         case applied
         case busy
+        case cancelled
         case notApplied
     }
 
@@ -236,44 +237,65 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         pendingValue = target
         render()
 
-        // Once it's started, see the change through even if the caller gives up, so
-        // cancelling can't cut the confirmation wait short.
-        _ = await Task { await self.apply(sleepDisabled: target) }.value
+        let outcome = await apply(sleepDisabled: target)
         endOperation()
 
         // macOS may confirm the change after the wait, while an alert is still open.
-        return sleepDisabled == target ? .applied : .notApplied
+        if sleepDisabled == target {
+            return .applied
+        }
+
+        return outcome == .cancelled ? .cancelled : .notApplied
+    }
+
+    private enum ApplyOutcome {
+        case applied
+        case cancelled
+        case notApplied
     }
 
     /// Applies the setting: silently through sudo when the user opted in to the
     /// password-free rule, otherwise through the system authentication dialog.
-    /// Returns whether the live setting now matches `target`. Caller holds the slot.
+    /// `.applied` means the live setting now matches `target`; `.cancelled` that the
+    /// user cancelled the dialog or the caller's task was cancelled before it showed.
+    /// Caller holds the slot.
     @discardableResult
-    private func apply(sleepDisabled target: Bool) async -> Bool {
-        var applied = false
+    private func apply(sleepDisabled target: Bool) async -> ApplyOutcome {
+        var ran = false
 
         if usesPasswordFreeRule {
-            applied = await PmsetCommand.runWithoutPassword(sleepDisabled: target)
+            ran = await PmsetCommand.runWithoutPassword(sleepDisabled: target)
         }
 
-        if !applied {
+        if !ran {
+            // Don't ask for a password for a widget or Control Center request that
+            // has since been cancelled.
+            guard !Task.isCancelled else {
+                return .cancelled
+            }
+
             let prompt = target
                 ? "Sleepless wants to keep your Mac awake, even with the lid closed."
                 : "Sleepless wants to let your Mac sleep again."
 
-            applied = await runAsAdministrator(
+            let outcome = await runAsAdministrator(
                 PmsetCommand.commandLine(sleepDisabled: target),
                 prompt: prompt,
                 errorTitle: "Couldn’t Change Sleep"
             )
-        }
 
-        guard applied else {
-            return false
+            switch outcome {
+            case .succeeded:
+                break
+            case .cancelled:
+                return .cancelled
+            case .failed:
+                return .notApplied
+            }
         }
 
         if await waitForLiveSetting(target) {
-            return true
+            return .applied
         }
 
         let confirmation = target ? "Stays awake, even with the lid closed." : "Sleeps normally."
@@ -283,26 +305,31 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             "Couldn’t Confirm the Change",
             "macOS saved the change but hasn’t confirmed it’s in effect. Until the Sleepless menu says “\(confirmation)”, assume \(fallback)."
         )
-        return false
+        return .notApplied
     }
 
     /// `pmset` saves the setting before powerd applies it, so poll the live
     /// IORegistry value briefly. The saved value doesn't count as confirmation.
+    /// The command has already run, so the wait ignores cancellation.
     private func waitForLiveSetting(_ target: Bool) async -> Bool {
         for _ in 0..<30 {
             if SleepSetting.liveValue() == target {
                 return true
             }
 
-            try? await Task.sleep(for: .milliseconds(100))
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) {
+                    continuation.resume()
+                }
+            }
         }
 
         return false
     }
 
-    /// Runs `script` as root via the system authentication dialog. Returns `false`
-    /// if the user cancels (silently) or it fails (with an alert titled `errorTitle`).
-    private func runAsAdministrator(_ script: String, prompt: String, errorTitle: String) async -> Bool {
+    /// Runs `script` as root via the system authentication dialog. A failure is
+    /// shown in an alert titled `errorTitle`; cancelling is silent.
+    private func runAsAdministrator(_ script: String, prompt: String, errorTitle: String) async -> AdministratorScript.Outcome {
         // Let the menu finish closing so the dialog isn't stacked on top of it.
         if isMenuOpen {
             menu.cancelTracking()
@@ -311,15 +338,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         NSApp.activate()
 
-        switch await AdministratorScript.run(AdministratorAppleScript.source(running: script, prompt: prompt)) {
-        case .succeeded:
-            return true
-        case .cancelled:
-            return false
-        case .failed(let message):
+        let outcome = await AdministratorScript.run(AdministratorAppleScript.source(running: script, prompt: prompt))
+
+        if case .failed(let message) = outcome {
             showError(errorTitle, message)
-            return false
         }
+
+        return outcome
     }
 
     // MARK: - Password-free access
@@ -364,13 +389,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
 
-        let installed = await runAsAdministrator(
+        let outcome = await runAsAdministrator(
             script,
             prompt: "Sleepless wants to stop asking for your password when you turn sleep on or off.",
             errorTitle: "Couldn’t Turn Off Password Prompts"
         )
 
-        if installed && SudoersRule.exists {
+        if case .succeeded = outcome, SudoersRule.exists {
             hasPasswordFreeConsent = true
         }
     }
@@ -383,17 +408,19 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
 
-        let removed = await runAsAdministrator(
+        let outcome = await runAsAdministrator(
             script,
             prompt: "Sleepless wants to ask for your password again when you turn sleep on or off.",
             errorTitle: "Password-Free Access Is Still On"
         )
 
-        if removed {
-            hasPasswordFreeConsent = false
+        guard case .succeeded = outcome else {
+            return
         }
 
-        if removed && SudoersRule.exists {
+        hasPasswordFreeConsent = false
+
+        if SudoersRule.exists {
             showError("Password-Free Access Is Still On", "The rule at /etc/sudoers.d/sleepless is still there.")
         }
     }
@@ -479,6 +506,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         // The widget or Control Center may have started a change while the alert was open.
         switch choice {
         case .alertFirstButtonReturn:
+            // Sleep may have been allowed some other way while the alert was open.
+            refresh()
+
+            if !isBusy && sleepDisabled == false {
+                return .terminateNow
+            }
+
             guard beginOperation() else {
                 return .terminateCancel
             }
@@ -504,7 +538,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         render()
 
         Task {
-            let allowed = await apply(sleepDisabled: false)
+            let allowed = await apply(sleepDisabled: false) == .applied
             endOperation()
             NSApp.reply(toApplicationShouldTerminate: allowed)
         }

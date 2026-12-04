@@ -33,7 +33,7 @@ install-widgets: build-widgets
 	-pkill -x Sleepless
 	-pkill -x SleeplessWidgets
 	rm -rf /Applications/Sleepless.app
-	ditto build/Sleepless.app /Applications/Sleepless.app
+	ditto build/Widgets/Sleepless.app /Applications/Sleepless.app
 	open /Applications/Sleepless.app
 
 # Removes the app, but only once Sleepless has quit and its password-free sudoers rule is
