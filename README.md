@@ -23,6 +23,8 @@ cd sleepless && make install
 
 This builds `Sleepless.app`, signs it ad hoc, copies it to `/Applications` and opens it. Choose **Open at Login** in its menu to keep it running.
 
+On macOS 27 or later you can build it with a desktop widget and a Control Center control instead; see [Widget and Control Center](#widget-and-control-center).
+
 ## How it changes the setting
 
 `pmset -a disablesleep` needs root, so Sleepless offers two ways to run it:
@@ -40,6 +42,49 @@ Sleepless reads the live value from the `IOPMrootDomain` registry entry (`pmset 
 
 The setting belongs to macOS, not the app. It survives quitting Sleepless and restarting your Mac, so quitting while sleep is prevented asks whether to allow sleep first, however you quit. Logging out, restarting and shutting down aren't held up.
 
+## Widget and Control Center
+
+The widget build adds a **Prevent Sleep** widget for the desktop and Notification Center, and a **Prevent Sleep** control for Control Center and the menu bar. Both show whether sleep is prevented and flip it with a click. It needs macOS 27 or later, and more than the Command Line Tools:
+
+- Full Xcode 27, with its license accepted and its first-launch setup done.
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen), which generates the Xcode project from `project.yml`.
+- An Apple ID signed in to Xcode (**Settings › Apple Accounts**). A free Personal Team is enough. macOS only runs App Intents, which the widget and control use, for apps signed with a Team ID, so the ad hoc build can't include them.
+
+If `xcode-select` points at the Command Line Tools, use Xcode's own `xcodebuild` for the one-time setup:
+
+```bash
+sudo /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -license accept
+```
+
+```bash
+/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -runFirstLaunch
+```
+
+```bash
+brew install xcodegen
+```
+
+Pick your team once so Xcode creates your signing certificate: run `make xcode-project`, open `Sleepless.xcodeproj`, select the **Sleepless** target, and choose your team under **Signing & Capabilities**. From then on the build reads the Team ID from that certificate. To use a different team, set `DEVELOPMENT_TEAM` to its Team ID. Then:
+
+```bash
+make install-widgets
+```
+
+This builds with Xcode, replaces `/Applications/Sleepless.app`, stops the old widget extension, and opens the app. The menu bar item works the same as in the default build.
+
+To add them:
+
+- **Widget:** Control-click the desktop, choose **Edit Widgets…**, search for Sleepless, and add **Prevent Sleep** to the desktop or Notification Center.
+- **Control:** open Control Center, click **Edit Controls**, search for Sleepless, and add **Prevent Sleep**. You can drag it into the menu bar from there too.
+
+### How they work
+
+The widget extension is sandboxed, so it can't run `pmset` or `sudo`. It only reads the live value from `IOPMrootDomain`, like the menu bar item. Clicking the widget or the control runs an App Intent that macOS delivers to the Sleepless app itself (`allowedExecutionTargets = .main`), and the app changes the setting exactly as its menu does: with the administrator dialog, or without a prompt if **Don’t Ask for Password** is on.
+
+If Sleepless isn't running, macOS starts it in the background to run the intent. Afterwards macOS asks the app to quit once it's idle; Sleepless declines that request and stays in the menu bar, but any other quit works as before.
+
+Whenever the setting changes, whether from the widget, the control, the menu or Terminal, the running app reloads the widget and the control, so all three stay in step. Without the app running, the widget still refreshes itself every 15 minutes.
+
 ## Uninstall
 
 In the Sleepless menu, turn **Prevent Sleep** off if you want normal sleep back, and turn **Don’t Ask for Password** off if it’s on. Quit Sleepless, then:
@@ -48,7 +93,7 @@ In the Sleepless menu, turn **Prevent Sleep** off if you want normal sleep back,
 make uninstall
 ```
 
-It refuses to run while Sleepless is open or the sudoers rule still exists, so nothing is left behind.
+It refuses to run while Sleepless is open or the sudoers rule still exists, so nothing is left behind. Removing the app also removes its widget and control.
 
 ## Develop
 
@@ -64,6 +109,4 @@ make run
 
 The toggle logic lives in the `SleeplessCore` library, separate from the AppKit UI in `Sleepless`.
 
-## Why a menu bar item and not a widget?
-
-A desktop widget or a Control Center control would need a sandboxed WidgetKit extension. That means building with full Xcode, App Intents metadata, and code signing. A sandboxed extension also can't run `sudo`, so it would still need this app to do the privileged work. The menu bar item works with just the Command Line Tools, and its icon shows the state all the time. A widget or Control Center control can be added later on top of `SleeplessCore`.
+The widget build is an Xcode project generated from `project.yml` (`make xcode-project`); it isn't checked in, so regenerate it after adding files. It compiles the same `Sleepless` sources with the `WIDGETS` flag, plus `Sources/SleeplessIntents` (the App Intent, shared by the app and the extension) and `Sources/SleeplessWidgets` (the extension), and links `SleeplessCore` from the Swift package. `make build-widgets` builds it into `build/Sleepless.app` without installing. `make build` and `make test` don't touch any of it and still need only the Command Line Tools.

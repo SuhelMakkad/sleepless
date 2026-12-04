@@ -1,0 +1,66 @@
+# XcodeGen spec for the build that embeds the widget and Control Center control.
+# Generate with `make xcode-project`; the .xcodeproj is not checked in.
+name: Sleepless
+
+options:
+  bundleIdPrefix: com.suhelmakkad
+  developmentLanguage: en
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    # App Intents only run for bundles signed with a Team ID, so sign with a development
+    # team (a free Personal Team works). scripts/build-xcode.sh passes DEVELOPMENT_TEAM.
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+
+packages:
+  SleeplessPackage:
+    path: .
+
+targets:
+  Sleepless:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/Sleepless
+      - path: Sources/SleeplessIntents
+      - path: Resources/AppIcon.icns
+        buildPhase: resources
+    dependencies:
+      - package: SleeplessPackage
+        product: SleeplessCore
+      - target: SleeplessWidgets
+    settings:
+      base:
+        PRODUCT_NAME: Sleepless
+        PRODUCT_BUNDLE_IDENTIFIER: com.suhelmakkad.sleepless
+        INFOPLIST_FILE: Resources/Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGETS
+    scheme: {}
+
+  SleeplessWidgets:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: Sources/SleeplessWidgets
+      - path: Sources/SleeplessIntents
+    dependencies:
+      - package: SleeplessPackage
+        product: SleeplessCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_NAME: SleeplessWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.suhelmakkad.sleepless.widgets
+        INFOPLIST_FILE: Resources/Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Resources/Widgets/SleeplessWidgets.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES

@@ -25,6 +25,9 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     private var isMenuOpen = false
 
+    /// Called whenever the confirmed setting changes, however it was changed.
+    var onSettingChange: ((Bool?) -> Void)?
+
     /// Set only after this app installs the password-free rule, cleared when it
     /// removes it. A file at the rule path without this is never trusted.
     private var hasPasswordFreeConsent: Bool {
@@ -136,8 +139,15 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
 
-        sleepDisabled = SleepSetting.liveValue()
+        let value = SleepSetting.liveValue()
+        let changed = value != sleepDisabled
+
+        sleepDisabled = value
         render()
+
+        if changed {
+            onSettingChange?(value)
+        }
     }
 
     private func render() {
@@ -201,6 +211,28 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             await apply(sleepDisabled: target)
             endOperation()
         }
+    }
+
+    /// Applies a change asked for outside the menu, such as from the widget or
+    /// Control Center, and waits for it. Returns whether the live setting now
+    /// matches `target`; `false` if another operation is running.
+    func change(sleepDisabled target: Bool) async -> Bool {
+        refresh()
+
+        if !isBusy && sleepDisabled == target {
+            return true
+        }
+
+        guard beginOperation() else {
+            return false
+        }
+
+        pendingValue = target
+        render()
+
+        let applied = await apply(sleepDisabled: target)
+        endOperation()
+        return applied
     }
 
     /// Applies the setting: silently through sudo when the user opted in to the
@@ -396,6 +428,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .terminateNow
         }
 
+        // To run the widget's or Control Center's intent, App Intents launches Sleepless
+        // in the background if it isn't running, then asks it to quit once it's idle.
+        // It's a menu bar app, so it stays open.
+        if isAppIntentsIdleQuit() {
+            return .terminateCancel
+        }
+
         guard !isBusy else {
             NSSound.beep()
             return .terminateCancel
@@ -445,6 +484,24 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             endOperation()
             NSApp.reply(toApplicationShouldTerminate: allowed)
         }
+    }
+
+    /// Whether the quit came from linkd, the system service that runs App Intents.
+    private func isAppIntentsIdleQuit() -> Bool {
+        let senderPID = AEKeyword(keySenderPIDAttr)
+
+        guard let pid = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: senderPID)?.int32Value else {
+            return false
+        }
+
+        var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+        let length = proc_pidpath(pid, &path, UInt32(path.count))
+
+        guard length > 0 else {
+            return false
+        }
+
+        return String(decoding: path.prefix(Int(length)), as: UTF8.self) == "/usr/libexec/linkd"
     }
 
     private func isSystemQuit() -> Bool {
