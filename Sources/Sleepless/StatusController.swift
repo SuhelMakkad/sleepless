@@ -36,6 +36,11 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     private var isMenuOpen = false
 
+    /// Set while the quit alert is open. A due timer or a low battery would take
+    /// the slot and refuse its buttons, so they wait; the alert covers them.
+    /// The refresh timer and power source changes still run under the alert.
+    private var isConfirmingQuit = false
+
     /// When the running timer allows sleep again; `nil` when there's no timer.
     /// Its date is saved, so a crash, `pkill` or restart picks it up again.
     private var deadline: TimerDeadline? {
@@ -308,13 +313,14 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     /// Rereads the setting and the battery, unless an operation is in flight: its
     /// result wins. Once sleep is allowed, however that happened, there's no timer
-    /// left to run.
-    /// - Parameter startingAutomaticChanges: whether a timer that's due, or a battery
-    ///   that's run low, may start allowing sleep.
-    private func refresh(startingAutomaticChanges: Bool = true) {
+    /// left to run. A timer that's due, or a battery that's run low, may start
+    /// allowing sleep, except while the quit alert is open.
+    private func refresh() {
         guard !isBusy else {
             return
         }
+
+        let startingAutomaticChanges = !isConfirmingQuit
 
         let value = SleepSetting.liveValue()
         let changed = value != sleepDisabled
@@ -328,7 +334,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             lowBatteryOutcome = nil
         }
 
-        // Left alone while quitting, so the battery is looked at afresh if the quit is cancelled.
+        // Left alone while quitting, so a battery that ran low still counts if the quit is cancelled.
         let batteryRanLow = startingAutomaticChanges
             && lowBatteryGuard.update(battery: battery, threshold: lowBatteryThreshold, sleepPrevented: value)
 
@@ -357,6 +363,11 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     /// What ends prevention, or what last did, for the menu and the tooltip.
     private var note: SleepHeaderView.Note {
+        // Ahead of a running timer: the rule failed, so the timer won't end either.
+        if lowBatteryOutcome == .stillPrevented {
+            return .lowBatteryFailed
+        }
+
         if let deadline {
             return .timerEndsAt(deadline.date)
         }
@@ -365,13 +376,8 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .timerEndFailed
         }
 
-        switch lowBatteryOutcome {
-        case .allowedSleep?:
+        if lowBatteryOutcome == .allowedSleep {
             return .batteryRanLow
-        case .stillPrevented?:
-            return .lowBatteryFailed
-        case nil:
-            break
         }
 
         // Off, unable to work without a password, or plugged in: the battery won't end it for now.
@@ -515,6 +521,12 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// Control Center, and waits for it. `.applied` means the live setting now
     /// matches `target`.
     func change(sleepDisabled target: Bool) async -> ExternalChangeResult {
+        // Before the refresh, so a battery that's already low can't start allowing
+        // sleep ahead of this request.
+        if target {
+            noteUserPreventingSleep()
+        }
+
         refresh()
 
         if !isBusy && sleepDisabled == target {
@@ -523,10 +535,6 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         guard beginOperation() else {
             return .busy
-        }
-
-        if target {
-            noteUserPreventingSleep()
         }
 
         pendingValue = target
@@ -881,7 +889,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         Task {
             if await installPasswordFreeAccess(script, errorTitle: errorTitle) {
-                lowBatteryThreshold = threshold
+                chooseLowBattery(threshold)
             }
 
             endOperation()
@@ -889,11 +897,17 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     }
 
     /// Takes effect straight away: if the battery is already that low while sleep
-    /// is prevented, Sleepless allows sleep now.
+    /// is prevented, Sleepless allows sleep now, even if prevention was turned on
+    /// at that level before. Choosing a level is the newer decision.
     private func setLowBatteryThreshold(_ threshold: Int?) {
-        lowBatteryThreshold = threshold
+        chooseLowBattery(threshold)
         render()
         refresh()
+    }
+
+    private func chooseLowBattery(_ threshold: Int?) {
+        lowBatteryThreshold = threshold
+        lowBatteryGuard.reset()
     }
 
     /// The user asked for prevention, so a battery that's already low doesn't end it.
@@ -1135,9 +1149,13 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .terminateCancel
         }
 
-        // A due timer or a low battery would take the slot and refuse both buttons
-        // below; the alert covers them instead.
-        refresh(startingAutomaticChanges: false)
+        isConfirmingQuit = true
+
+        defer {
+            isConfirmingQuit = false
+        }
+
+        refresh()
 
         guard sleepDisabled != false else {
             return .terminateNow
@@ -1175,7 +1193,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         switch choice {
         case .alertFirstButtonReturn:
             // Sleep may have been allowed some other way while the alert was open.
-            refresh(startingAutomaticChanges: false)
+            refresh()
 
             if !isBusy && sleepDisabled == false {
                 return .terminateNow

@@ -438,6 +438,31 @@ struct LowBatteryGuardTests {
         #expect(guardrail.update(battery: onBattery(10), threshold: 10, sleepPrevented: true))
     }
 
+    @Test func choosingAHigherLevelAfterAnOverrideActs() {
+        let guardrail = GuardHarness()
+
+        // Prevention turned on again at 18% after the guard acted at 20%.
+        #expect(guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+        guardrail.userPreventedSleep(battery: onBattery(18), threshold: 20)
+        #expect(!guardrail.update(battery: onBattery(18), threshold: 30, sleepPrevented: true))
+
+        // Choosing 30% is the newer decision.
+        guardrail.reset()
+        #expect(guardrail.update(battery: onBattery(18), threshold: 30, sleepPrevented: true))
+    }
+
+    @Test func choosingALowerLevelAfterAnOverrideWatchesFromHere() {
+        let guardrail = GuardHarness()
+
+        guardrail.userPreventedSleep(battery: onBattery(12), threshold: 20)
+        #expect(!guardrail.update(battery: onBattery(12), threshold: 20, sleepPrevented: true))
+
+        // 12% is within the margin above 10%, so only choosing the level re-arms it.
+        guardrail.reset()
+        #expect(!guardrail.update(battery: onBattery(12), threshold: 10, sleepPrevented: true))
+        #expect(guardrail.update(battery: onBattery(10), threshold: 10, sleepPrevented: true))
+    }
+
     @Test func unknownStateWaits() {
         let guardrail = GuardHarness()
 
@@ -473,6 +498,10 @@ private final class GuardHarness {
 
     func userPreventedSleep(battery: BatteryReading?, threshold: Int?) {
         guardrail.userPreventedSleep(battery: battery, threshold: threshold)
+    }
+
+    func reset() {
+        guardrail.reset()
     }
 }
 

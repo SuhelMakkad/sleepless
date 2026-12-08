@@ -108,6 +108,12 @@ public struct LowBatteryGuard: Equatable, Sendable {
         return sleepPrevented
     }
 
+    /// Starts afresh, as at launch. Choosing a level is a new decision, so a battery
+    /// that has already reached it counts, whatever the guard did before.
+    public mutating func reset() {
+        isArmed = true
+    }
+
     /// The user asked for prevention. If the battery is already low, that's deliberate.
     public mutating func userPreventedSleep(battery: BatteryReading?, threshold: Int?) {
         if Self.isLow(battery, threshold: threshold) {
