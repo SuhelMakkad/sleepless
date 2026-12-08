@@ -300,6 +300,182 @@ struct SleepTimerTests {
     }
 }
 
+@Suite("battery reading")
+struct BatteryReadingTests {
+    private func battery(_ current: Int, of maximum: Int = 100, state: String = "Battery Power", type: String = "InternalBattery", present: Bool = true) -> [String: Any] {
+        [
+            "Type": type,
+            "Is Present": present,
+            "Current Capacity": current,
+            "Max Capacity": maximum,
+            "Power Source State": state,
+        ]
+    }
+
+    @Test func readsTheInternalBattery() {
+        #expect(BatteryReading.reading(from: [battery(71)]) == BatteryReading(percent: 71, isOnBattery: true))
+        #expect(BatteryReading.reading(from: [battery(71, state: "AC Power")]) == BatteryReading(percent: 71, isOnBattery: false))
+    }
+
+    @Test func turnsCapacityIntoAPercentage() {
+        #expect(BatteryReading.reading(from: [battery(4500, of: 6000)])?.percent == 75)
+        #expect(BatteryReading.reading(from: [battery(120, of: 100)])?.percent == 100)
+    }
+
+    @Test func ignoresOtherPowerSources() {
+        let ups = battery(5, type: "UPS")
+        let missing = battery(5, present: false)
+
+        #expect(BatteryReading.reading(from: []) == nil)
+        #expect(BatteryReading.reading(from: [ups, missing]) == nil)
+        #expect(BatteryReading.reading(from: [ups, battery(40)])?.percent == 40)
+        #expect(BatteryReading.reading(from: [battery(40, of: 0)]) == nil)
+    }
+
+    /// Guards the keys the app relies on: IOKit agrees with `pmset -g batt`.
+    @Test func matchesPmset() throws {
+        let output = try #require(runShell("/usr/bin/pmset -g batt"))
+        let reading = BatteryReading.current()
+
+        guard let match = output.firstMatch(of: /InternalBattery-\d+.*?\t(\d+)%/) else {
+            #expect(reading == nil)
+            return
+        }
+
+        #expect(reading?.percent == Int(match.1))
+        #expect(reading?.isOnBattery == output.contains("'Battery Power'"))
+    }
+}
+
+@Suite("low battery guard")
+struct LowBatteryGuardTests {
+    private func onBattery(_ percent: Int) -> BatteryReading {
+        BatteryReading(percent: percent, isOnBattery: true)
+    }
+
+    private func pluggedIn(_ percent: Int) -> BatteryReading {
+        BatteryReading(percent: percent, isOnBattery: false)
+    }
+
+    @Test func allowsSleepOnceWhenTheBatteryReachesTheThreshold() {
+        let guardrail = GuardHarness()
+
+        #expect(!guardrail.update(battery: onBattery(21), threshold: 20, sleepPrevented: true))
+        #expect(guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+
+        // Prevention back on at the same level, or lower, is left alone.
+        #expect(!guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: onBattery(12), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func onlyActsOnBatteryPower() {
+        let guardrail = GuardHarness()
+
+        #expect(!guardrail.update(battery: pluggedIn(5), threshold: 20, sleepPrevented: true))
+        #expect(guardrail.update(battery: onBattery(5), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func doesNothingWhenOff() {
+        let guardrail = GuardHarness()
+
+        #expect(!guardrail.update(battery: onBattery(5), threshold: nil, sleepPrevented: true))
+        #expect(guardrail.isArmed)
+    }
+
+    @Test func turningItOnWhileLowActsStraightAway() {
+        let guardrail = GuardHarness()
+
+        #expect(!guardrail.update(battery: onBattery(15), threshold: nil, sleepPrevented: true))
+        #expect(guardrail.update(battery: onBattery(15), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func preventingSleepWhileAlreadyLowIsTheUsersChoice() {
+        let guardrail = GuardHarness()
+
+        // Seen low while sleep is allowed: prevention turned on later stays on.
+        #expect(!guardrail.update(battery: onBattery(15), threshold: 20, sleepPrevented: false))
+        #expect(!guardrail.update(battery: onBattery(14), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.isArmed)
+    }
+
+    @Test func askingForPreventionWhileLowDisarmsBeforeItIsSeen() {
+        let guardrail = GuardHarness()
+
+        guardrail.userPreventedSleep(battery: onBattery(21), threshold: 20)
+        #expect(guardrail.isArmed)
+
+        guardrail.userPreventedSleep(battery: onBattery(15), threshold: 20)
+        #expect(!guardrail.update(battery: onBattery(15), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func pluggingInReArms() {
+        let guardrail = GuardHarness()
+
+        #expect(guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: pluggedIn(20), threshold: 20, sleepPrevented: true))
+
+        // Unplugged while still low, with sleep prevented again.
+        #expect(guardrail.update(battery: onBattery(19), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func aWobblingReadingDoesNotActTwice() {
+        let guardrail = GuardHarness()
+
+        #expect(guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: onBattery(22), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+
+        // Charged well past it on battery power, which happens after recalibration.
+        #expect(!guardrail.update(battery: onBattery(20 + LowBatteryGuard.rearmMargin), threshold: 20, sleepPrevented: true))
+        #expect(guardrail.update(battery: onBattery(20), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func loweringTheThresholdReArms() {
+        let guardrail = GuardHarness()
+
+        #expect(guardrail.update(battery: onBattery(18), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: onBattery(18), threshold: 10, sleepPrevented: true))
+        #expect(guardrail.update(battery: onBattery(10), threshold: 10, sleepPrevented: true))
+    }
+
+    @Test func unknownStateWaits() {
+        let guardrail = GuardHarness()
+
+        // An unreadable setting keeps it armed for the next look.
+        #expect(!guardrail.update(battery: onBattery(5), threshold: 20, sleepPrevented: nil))
+        #expect(guardrail.isArmed)
+
+        // An unreadable battery neither acts nor re-arms.
+        #expect(guardrail.update(battery: onBattery(5), threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: nil, threshold: 20, sleepPrevented: true))
+        #expect(!guardrail.update(battery: onBattery(5), threshold: 20, sleepPrevented: true))
+    }
+
+    @Test func onlyOfferedThresholdsAreRestored() {
+        #expect(LowBatteryGuard.threshold(saved: 20) == 20)
+        #expect(LowBatteryGuard.threshold(saved: 0) == nil)
+        #expect(LowBatteryGuard.threshold(saved: 17) == nil)
+        #expect(LowBatteryGuard.thresholds == LowBatteryGuard.thresholds.sorted())
+    }
+}
+
+/// Holds a guard so `#expect`, which can't call mutating methods, can drive it.
+private final class GuardHarness {
+    private var guardrail = LowBatteryGuard()
+
+    var isArmed: Bool {
+        guardrail.isArmed
+    }
+
+    func update(battery: BatteryReading?, threshold: Int?, sleepPrevented: Bool?) -> Bool {
+        guardrail.update(battery: battery, threshold: threshold, sleepPrevented: sleepPrevented)
+    }
+
+    func userPreventedSleep(battery: BatteryReading?, threshold: Int?) {
+        guardrail.userPreventedSleep(battery: battery, threshold: threshold)
+    }
+}
+
 @Suite("widget build")
 struct WidgetBuildTests {
     private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

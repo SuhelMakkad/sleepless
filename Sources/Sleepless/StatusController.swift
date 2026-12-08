@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.ps
 import ServiceManagement
 import SleeplessCore
 
@@ -13,6 +14,11 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let customTimerItem = NSMenuItem(title: "Custom…", action: nil, keyEquivalent: "")
     private let noTimerItem = NSMenuItem(title: "Keep Awake Without a Timer", action: nil, keyEquivalent: "")
     private let editPresetsItem = NSMenuItem(title: "Edit Timer Presets…", action: nil, keyEquivalent: "")
+    private let lowBatteryItem = NSMenuItem(title: "Allow Sleep on Low Battery", action: nil, keyEquivalent: "")
+    private let lowBatteryOffItem = NSMenuItem(title: "Off", action: nil, keyEquivalent: "")
+    private var lowBatteryLevelItems: [NSMenuItem] = []
+    private let batteryInfoSeparator = NSMenuItem.separator()
+    private let batteryInfoItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let passwordFreeItem = NSMenuItem(title: "Don’t Ask for Password", action: nil, keyEquivalent: "")
     private let openAtLoginItem = NSMenuItem(title: "Open at Login", action: nil, keyEquivalent: "")
     private let quitItem = NSMenuItem(title: "Quit Sleepless", action: nil, keyEquivalent: "q")
@@ -50,6 +56,28 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private static let deadlineKey = "timerDeadline"
     private static let presetsKey = "timerPresets"
     private static let customMinutesKey = "customTimerMinutes"
+    private static let lowBatteryKey = "lowBatteryThreshold"
+
+    /// The internal battery as last read; `nil` on a Mac without one.
+    private var battery: BatteryReading?
+
+    /// Decides when the battery has run low enough to allow sleep.
+    private var lowBatteryGuard = LowBatteryGuard()
+
+    /// What the guard did last time it acted. Shown in the menu until sleep is
+    /// prevented again, or, if it couldn't allow sleep, until sleep is allowed.
+    private var lowBatteryOutcome: LowBatteryOutcome?
+
+    private enum LowBatteryOutcome {
+        case allowedSleep
+        case stillPrevented
+    }
+
+    /// The battery level at which Sleepless allows sleep on battery power, or `nil` when it's off.
+    private var lowBatteryThreshold: Int? {
+        get { LowBatteryGuard.threshold(saved: UserDefaults.standard.integer(forKey: Self.lowBatteryKey)) }
+        set { UserDefaults.standard.set(newValue ?? 0, forKey: Self.lowBatteryKey) }
+    }
 
     /// The durations listed in the menu.
     private var presets: [TimerDuration] {
@@ -122,6 +150,9 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         editPresetsItem.action = #selector(editTimerPresets)
         menu.addItem(editPresetsItem)
 
+        buildLowBatteryMenu()
+        menu.addItem(lowBatteryItem)
+
         passwordFreeItem.target = self
         passwordFreeItem.action = #selector(togglePasswordFree)
         passwordFreeItem.toolTip = "Lets your account turn sleep on and off without a password prompt."
@@ -139,6 +170,33 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         menu.addItem(quitItem)
 
         rebuildPresetItems()
+    }
+
+    /// A submenu like Sort By: Off, or the level at which to allow sleep.
+    private func buildLowBatteryMenu() {
+        let submenu = NSMenu()
+
+        lowBatteryOffItem.target = self
+        lowBatteryOffItem.action = #selector(chooseLowBatteryThreshold)
+        submenu.addItem(lowBatteryOffItem)
+        submenu.addItem(.separator())
+        submenu.addItem(.sectionHeader(title: "When the Battery Reaches"))
+
+        lowBatteryLevelItems = LowBatteryGuard.thresholds.map { level in
+            let item = NSMenuItem(title: "\(level)%", action: #selector(chooseLowBatteryThreshold), keyEquivalent: "")
+            item.target = self
+            item.representedObject = level
+            return item
+        }
+
+        lowBatteryLevelItems.forEach(submenu.addItem)
+
+        // No action, so the menu shows it dimmed: it only reports the battery.
+        submenu.addItem(batteryInfoSeparator)
+        submenu.addItem(batteryInfoItem)
+
+        lowBatteryItem.submenu = submenu
+        lowBatteryItem.toolTip = "Lets your Mac sleep again when it’s on battery power and the battery reaches the level you choose."
     }
 
     private func rebuildPresetItems() {
@@ -185,7 +243,9 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     /// Everything that needs the operation slot is disabled while it's held.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        let needsSlot = [passwordFreeItem, quitItem, customTimerItem, noTimerItem].contains { $0 === item } || presetItems.contains { $0 === item }
+        let needsSlot = [passwordFreeItem, quitItem, customTimerItem, noTimerItem].contains { $0 === item }
+            || presetItems.contains { $0 === item }
+            || lowBatteryLevelItems.contains { $0 === item }
 
         return needsSlot ? !isBusy : true
     }
@@ -214,6 +274,25 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             }
         }
 
+        // Unplugging, plugging in and each percent the battery drops arrive here
+        // straight away. The controller lives as long as the app, so the source
+        // can hold it unretained.
+        let context = Unmanaged.passUnretained(self).toOpaque()
+
+        let powerSource = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else {
+                return
+            }
+
+            MainActor.assumeIsolated {
+                Unmanaged<StatusController>.fromOpaque(context).takeUnretainedValue().refresh()
+            }
+        }, context)?.takeRetainedValue()
+
+        if let powerSource {
+            CFRunLoopAddSource(CFRunLoopGetMain(), powerSource, .commonModes)
+        }
+
         // A timer keeps its time left when the clock changes, so its end time moves.
         NotificationCenter.default.addObserver(
             forName: .NSSystemClockDidChange,
@@ -227,10 +306,12 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Rereads the setting, unless an operation is in flight: its result wins.
-    /// Once sleep is allowed, however that happened, there's no timer left to run.
-    /// - Parameter endingDueTimer: whether a timer that's due may start allowing sleep.
-    private func refresh(endingDueTimer: Bool = true) {
+    /// Rereads the setting and the battery, unless an operation is in flight: its
+    /// result wins. Once sleep is allowed, however that happened, there's no timer
+    /// left to run.
+    /// - Parameter startingAutomaticChanges: whether a timer that's due, or a battery
+    ///   that's run low, may start allowing sleep.
+    private func refresh(startingAutomaticChanges: Bool = true) {
         guard !isBusy else {
             return
         }
@@ -239,10 +320,17 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let changed = value != sleepDisabled
 
         sleepDisabled = value
+        battery = BatteryReading.current()
 
         if value == false {
             noteSleepAllowed()
+        } else if value == true, lowBatteryOutcome == .allowedSleep {
+            lowBatteryOutcome = nil
         }
+
+        // Left alone while quitting, so the battery is looked at afresh if the quit is cancelled.
+        let batteryRanLow = startingAutomaticChanges
+            && lowBatteryGuard.update(battery: battery, threshold: lowBatteryThreshold, sleepPrevented: value)
 
         render()
 
@@ -250,7 +338,9 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             onSettingChange?(value)
         }
 
-        if endingDueTimer {
+        if batteryRanLow {
+            allowSleepForLowBattery()
+        } else if startingAutomaticChanges {
             endTimerIfDue()
         }
     }
@@ -259,18 +349,44 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private func noteSleepAllowed() {
         deadline = nil
         timerEndFailed = false
+
+        if lowBatteryOutcome == .stillPrevented {
+            lowBatteryOutcome = nil
+        }
     }
 
-    private var timerStatus: SleepHeaderView.TimerStatus {
+    /// What ends prevention, or what last did, for the menu and the tooltip.
+    private var note: SleepHeaderView.Note {
         if let deadline {
-            return .endsAt(deadline.date)
+            return .timerEndsAt(deadline.date)
         }
 
-        return timerEndFailed ? .endFailed : .none
+        if timerEndFailed {
+            return .timerEndFailed
+        }
+
+        switch lowBatteryOutcome {
+        case .allowedSleep?:
+            return .batteryRanLow
+        case .stillPrevented?:
+            return .lowBatteryFailed
+        case nil:
+            break
+        }
+
+        // Off, unable to work without a password, or plugged in: the battery won't end it for now.
+        guard let lowBatteryThreshold, usesPasswordFreeRule, battery?.isOnBattery == true else {
+            return .none
+        }
+
+        return lowBatteryGuard.isArmed ? .untilBattery(lowBatteryThreshold) : .batteryLowAnyway
     }
 
     private func render() {
-        header.update(sleepDisabled: sleepDisabled, pending: pendingValue, isBusy: isBusy, timer: timerStatus)
+        let note = note
+
+        header.update(sleepDisabled: sleepDisabled, pending: pendingValue, isBusy: isBusy, note: note)
+        renderLowBatteryMenu()
 
         let symbol: String
         let status: String
@@ -278,17 +394,23 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         switch sleepDisabled {
         case true?:
             symbol = "cup.and.heat.waves.fill"
-            switch timerStatus {
-            case .endsAt(let date):
+            switch note {
+            case .timerEndsAt(let date):
                 status = "Sleep prevented until \(TimerText.deadline(date, now: .now))"
-            case .endFailed:
+            case .timerEndFailed:
                 status = "Timer ended; sleep still prevented"
-            case .none:
+            case .lowBatteryFailed:
+                status = "Battery ran low; sleep still prevented"
+            case .untilBattery(let level):
+                status = "Sleep prevented until the battery reaches \(level)%"
+            case .batteryLowAnyway:
+                status = "Sleep prevented, though the battery is low"
+            case .none, .batteryRanLow:
                 status = "Sleep prevented"
             }
         case false?:
             symbol = "cup.and.saucer"
-            status = "Sleep allowed"
+            status = note == .batteryRanLow ? "Sleep allowed after the battery ran low" : "Sleep allowed"
         case nil:
             symbol = "cup.and.saucer"
             status = "Couldn’t read the sleep setting"
@@ -306,6 +428,33 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         timerSectionItem.title = hasTimer ? "Reset Timer For" : "Keep Awake For"
         noTimerItem.isHidden = !hasTimer
+    }
+
+    private func renderLowBatteryMenu() {
+        let threshold = lowBatteryThreshold
+        let canAllowSleep = usesPasswordFreeRule
+
+        // Desktop Macs have nothing to offer, unless it was turned on somehow.
+        lowBatteryItem.isHidden = battery == nil && threshold == nil
+
+        // Mixed, like Don't Ask for Password: chosen, but it can't work as things are.
+        lowBatteryItem.state = threshold == nil ? .off : (canAllowSleep ? .on : .mixed)
+        lowBatteryOffItem.state = threshold == nil ? .on : .off
+
+        for item in lowBatteryLevelItems {
+            item.state = item.representedObject as? Int == threshold ? .on : .off
+        }
+
+        if threshold != nil && !canAllowSleep {
+            batteryInfoItem.title = "Needs Don’t Ask for Password"
+        } else if let battery {
+            batteryInfoItem.title = battery.isOnBattery ? "On Battery: \(battery.percent)%" : "On Power Adapter: \(battery.percent)%"
+        } else {
+            batteryInfoItem.title = ""
+        }
+
+        batteryInfoItem.isHidden = batteryInfoItem.title.isEmpty
+        batteryInfoSeparator.isHidden = batteryInfoItem.isHidden
     }
 
     // MARK: - Operations
@@ -342,6 +491,10 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
 
+        if target {
+            noteUserPreventingSleep()
+        }
+
         pendingValue = target
         render()
 
@@ -370,6 +523,10 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         guard beginOperation() else {
             return .busy
+        }
+
+        if target {
+            noteUserPreventingSleep()
         }
 
         pendingValue = target
@@ -430,13 +587,12 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .applied
         }
 
-        let confirmation = target ? "Stays awake, even with the lid closed." : "Sleeps normally."
-        let fallback = target ? "your Mac may still sleep" : "your Mac still won’t sleep"
+        // The menu's line for prevention varies with the timer and the battery.
+        let until = target
+            ? "Until the Sleepless menu says your Mac stays awake, assume it may still sleep."
+            : "Until the Sleepless menu says “Sleeps normally.”, assume your Mac still won’t sleep."
 
-        showError(
-            "Couldn’t Confirm the Change",
-            "macOS saved the change but hasn’t confirmed it’s in effect. Until the Sleepless menu says “\(confirmation)”, assume \(fallback)."
-        )
+        showError("Couldn’t Confirm the Change", "macOS saved the change but hasn’t confirmed it’s in effect. " + until)
         return .notApplied
     }
 
@@ -575,7 +731,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         var setupScript: String?
 
         if !usesPasswordFreeRule {
-            guard let script = passwordFreeSetupScript(errorTitle: Self.timerErrorTitle), confirmPasswordFreeSetup(forTimer: true) else {
+            guard let script = passwordFreeSetupScript(errorTitle: Self.timerErrorTitle), confirmPasswordFreeSetup(for: .timer) else {
                 return
             }
 
@@ -609,6 +765,8 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// prevention is on. Caller holds the slot.
     private func runTimer(_ duration: TimerDuration) async {
         let previous = (deadline, timerEndFailed)
+
+        noteUserPreventingSleep()
 
         // Saved before the command runs, so a crash right after it still ends the timer.
         deadline = TimerDeadline(after: duration)
@@ -699,13 +857,80 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
     }
 
+    // MARK: - Low battery
+
+    @objc private func chooseLowBatteryThreshold(_ sender: NSMenuItem) {
+        let threshold = sender.representedObject as? Int
+
+        // Off, or the rule is already in use: nothing to set up.
+        guard let threshold, !usesPasswordFreeRule else {
+            setLowBatteryThreshold(threshold)
+            return
+        }
+
+        guard !isBusy else {
+            NSSound.beep()
+            return
+        }
+
+        let errorTitle = "Couldn’t Turn On Low Battery Sleep"
+
+        guard let script = passwordFreeSetupScript(errorTitle: errorTitle), confirmPasswordFreeSetup(for: .lowBattery), beginOperation() else {
+            return
+        }
+
+        Task {
+            if await installPasswordFreeAccess(script, errorTitle: errorTitle) {
+                lowBatteryThreshold = threshold
+            }
+
+            endOperation()
+        }
+    }
+
+    /// Takes effect straight away: if the battery is already that low while sleep
+    /// is prevented, Sleepless allows sleep now.
+    private func setLowBatteryThreshold(_ threshold: Int?) {
+        lowBatteryThreshold = threshold
+        render()
+        refresh()
+    }
+
+    /// The user asked for prevention, so a battery that's already low doesn't end it.
+    private func noteUserPreventingSleep() {
+        lowBatteryGuard.userPreventedSleep(battery: BatteryReading.current(), threshold: lowBatteryThreshold)
+    }
+
+    /// Allows sleep because the battery ran low. Like a timer ending, nobody may
+    /// be there, so it never asks for a password or shows an alert, and it doesn't
+    /// retry; the menu says what happened. Allowing sleep also ends any timer.
+    private func allowSleepForLowBattery() {
+        guard beginOperation() else {
+            return
+        }
+
+        pendingValue = false
+        render()
+
+        Task {
+            let outcome = await applySilently(sleepDisabled: false)
+
+            lowBatteryOutcome = outcome == .applied ? .allowedSleep : .stillPrevented
+            endOperation()
+        }
+    }
+
     // MARK: - Password-free access
 
     @objc private func togglePasswordFree() {
         if SudoersRule.exists {
             // The timer couldn't end without the rule, and the password prompt
             // could otherwise hold it up, so it ends first, with the user's say-so.
-            guard deadline == nil || confirmCancellingTimerForRevocation(), beginOperation() else {
+            // Low battery sleep goes once the rule has.
+            let hasTimer = deadline != nil
+            let hasLowBattery = lowBatteryThreshold != nil
+
+            guard (!hasTimer && !hasLowBattery) || confirmRevocation(cancellingTimer: hasTimer, endingLowBattery: hasLowBattery), beginOperation() else {
                 return
             }
 
@@ -722,7 +947,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         let errorTitle = "Couldn’t Turn Off Password Prompts"
 
-        guard let script = passwordFreeSetupScript(errorTitle: errorTitle), confirmPasswordFreeSetup(forTimer: false), beginOperation() else {
+        guard let script = passwordFreeSetupScript(errorTitle: errorTitle), confirmPasswordFreeSetup(for: .passwordPrompts), beginOperation() else {
             return
         }
 
@@ -732,13 +957,24 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
     }
 
-    private func confirmCancellingTimerForRevocation() -> Bool {
+    private func confirmRevocation(cancellingTimer: Bool, endingLowBattery: Bool) -> Bool {
         NSApp.activate()
 
         let alert = NSAlert()
         alert.messageText = "Turn off Don’t Ask for Password?"
-        alert.informativeText = "Your timer can’t end without it, so Sleepless will cancel the timer. Your Mac stays awake until you turn Prevent Sleep off."
-        alert.addButton(withTitle: "Cancel Timer and Turn Off")
+
+        switch (cancellingTimer, endingLowBattery) {
+        case (true, false):
+            alert.informativeText = "Your timer can’t end without it, so Sleepless will cancel the timer. Your Mac stays awake until you turn Prevent Sleep off."
+            alert.addButton(withTitle: "Cancel Timer and Turn Off")
+        case (true, true):
+            alert.informativeText = "Your timer and Allow Sleep on Low Battery can’t work without it, so Sleepless will cancel the timer and turn Allow Sleep on Low Battery off. Your Mac stays awake until you turn Prevent Sleep off, however low the battery gets."
+            alert.addButton(withTitle: "Cancel Timer and Turn Off")
+        default:
+            alert.informativeText = "Allow Sleep on Low Battery can’t work without it, so Sleepless will turn that off too."
+            alert.addButton(withTitle: "Turn Off Both")
+        }
+
         alert.addButton(withTitle: "Cancel")
 
         return alert.runModal() == .alertFirstButtonReturn
@@ -763,9 +999,15 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         return script
     }
 
+    /// What's waiting on the password-free rule, which changes the wording.
+    private enum SetupPurpose {
+        case passwordPrompts
+        case timer
+        case lowBattery
+    }
+
     /// Explains the rule and asks to go ahead.
-    /// - Parameter forTimer: whether a timer is waiting on it, which changes the wording.
-    private func confirmPasswordFreeSetup(forTimer: Bool) -> Bool {
+    private func confirmPasswordFreeSetup(for purpose: SetupPurpose) -> Bool {
         NSApp.activate()
 
         let rule = """
@@ -776,11 +1018,16 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         let alert = NSAlert()
 
-        if forTimer {
+        switch purpose {
+        case .timer:
             alert.messageText = "Let timers end without a password?"
             alert.informativeText = "When a timer ends, Sleepless allows sleep again, often while you’re away with the lid closed. That only works if it doesn’t need your password.\n\n" + rule
             alert.addButton(withTitle: "Allow and Start Timer")
-        } else {
+        case .lowBattery:
+            alert.messageText = "Allow sleep on low battery without a password?"
+            alert.informativeText = "When the battery runs low, Sleepless lets your Mac sleep again, often while it’s in a bag with the lid closed. That only works if it doesn’t need your password.\n\n" + rule
+            alert.addButton(withTitle: "Allow and Turn On")
+        case .passwordPrompts:
             alert.messageText = "Turn sleep on and off without a password?"
             alert.informativeText = rule
             alert.addButton(withTitle: "Continue")
@@ -827,6 +1074,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
 
         hasPasswordFreeConsent = false
+        lowBatteryThreshold = nil
 
         if SudoersRule.exists {
             showError("Password-Free Access Is Still On", "The rule at /etc/sudoers.d/sleepless is still there.")
@@ -887,9 +1135,9 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return .terminateCancel
         }
 
-        // A due timer would take the slot and refuse both buttons below; the
-        // alert covers it instead.
-        refresh(endingDueTimer: false)
+        // A due timer or a low battery would take the slot and refuse both buttons
+        // below; the alert covers them instead.
+        refresh(startingAutomaticChanges: false)
 
         guard sleepDisabled != false else {
             return .terminateNow
@@ -899,15 +1147,18 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
         let alert = NSAlert()
 
+        // Nothing watches the battery once Sleepless has quit.
+        let even = lowBatteryThreshold == nil ? "even with the lid closed" : "even with the lid closed or the battery low"
+
         if sleepDisabled == true && deadline != nil {
             alert.messageText = "Your Mac still won’t sleep"
-            alert.informativeText = "Quitting cancels your timer, so sleep stays off after Sleepless quits, even with the lid closed."
+            alert.informativeText = "Quitting cancels your timer, so sleep stays off after Sleepless quits, \(even)."
         } else if sleepDisabled == true {
             alert.messageText = "Your Mac still won’t sleep"
-            alert.informativeText = "Sleep stays off after Sleepless quits, even with the lid closed."
+            alert.informativeText = "Sleep stays off after Sleepless quits, \(even)."
         } else {
             alert.messageText = "Sleepless can’t confirm your Mac will sleep"
-            alert.informativeText = "macOS isn’t reporting the live sleep setting, so sleep may still be off after Sleepless quits, even with the lid closed."
+            alert.informativeText = "macOS isn’t reporting the live sleep setting, so sleep may still be off after Sleepless quits, \(even)."
 
             if deadline != nil {
                 alert.informativeText += " Quitting also cancels your timer."
@@ -924,7 +1175,7 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         switch choice {
         case .alertFirstButtonReturn:
             // Sleep may have been allowed some other way while the alert was open.
-            refresh(endingDueTimer: false)
+            refresh(startingAutomaticChanges: false)
 
             if !isBusy && sleepDisabled == false {
                 return .terminateNow
