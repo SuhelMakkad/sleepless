@@ -522,8 +522,8 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// matches `target`.
     func change(sleepDisabled target: Bool) async -> ExternalChangeResult {
         // Before the refresh, so a battery that's already low can't start allowing
-        // sleep ahead of this request.
-        if target {
+        // sleep ahead of this request. A request refused as busy isn't a choice.
+        if target && !isBusy {
             noteUserPreventingSleep()
         }
 
@@ -898,19 +898,21 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     /// Takes effect straight away: if the battery is already that low while sleep
     /// is prevented, Sleepless allows sleep now, even if prevention was turned on
-    /// at that level before. Choosing a level is the newer decision.
+    /// at that level before. Choosing a level is the newer decision. Clicking the
+    /// checked level changes nothing, as clicking a checked item usually doesn't.
     private func setLowBatteryThreshold(_ threshold: Int?) {
+        guard threshold != lowBatteryThreshold else {
+            return
+        }
+
         chooseLowBattery(threshold)
         render()
         refresh()
     }
 
-    /// Re-choosing the checked level changes nothing, as clicking a checked item usually doesn't.
+    /// Saves the level and starts the guard afresh. Setting up the rule for it
+    /// always comes here, even for the checked level, since it now can work.
     private func chooseLowBattery(_ threshold: Int?) {
-        guard threshold != lowBatteryThreshold else {
-            return
-        }
-
         lowBatteryThreshold = threshold
         lowBatteryGuard.reset()
     }
