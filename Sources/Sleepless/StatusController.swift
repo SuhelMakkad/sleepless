@@ -905,7 +905,12 @@ final class StatusController: NSObject, NSMenuDelegate, NSMenuItemValidation {
         refresh()
     }
 
+    /// Re-choosing the checked level changes nothing, as clicking a checked item usually doesn't.
     private func chooseLowBattery(_ threshold: Int?) {
+        guard threshold != lowBatteryThreshold else {
+            return
+        }
+
         lowBatteryThreshold = threshold
         lowBatteryGuard.reset()
     }
