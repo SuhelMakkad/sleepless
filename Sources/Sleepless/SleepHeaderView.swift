@@ -57,8 +57,8 @@ final class SleepHeaderView: NSView {
     ///   - sleepDisabled: the confirmed live setting, or `nil` if unknown.
     ///   - pending: the value being applied, if a change is in flight.
     ///   - isBusy: whether any privileged operation is running.
-    ///   - timer: the timer that allows sleep again, if any.
-    func update(sleepDisabled: Bool?, pending: Bool?, isBusy: Bool, timer: TimerStatus) {
+    ///   - note: what ends prevention, or what last did.
+    func update(sleepDisabled: Bool?, pending: Bool?, isBusy: Bool, note: Note) {
         toggle.state = (pending ?? sleepDisabled) == true ? .on : .off
         toggle.isEnabled = !isBusy
 
@@ -68,26 +68,41 @@ final class SleepHeaderView: NSView {
         case (false?, _):
             detailLabel.stringValue = "Allowing sleep…"
         case (nil, true?):
-            switch timer {
-            case .endsAt(let date):
+            switch note {
+            case .timerEndsAt(let date):
                 detailLabel.stringValue = "Stays awake until \(TimerText.deadline(date, now: .now))."
-            case .endFailed:
+            case .timerEndFailed:
                 detailLabel.stringValue = "Timer ended. Sleep is still prevented."
-            case .none:
+            case .lowBatteryFailed:
+                detailLabel.stringValue = "Battery ran low. Sleep is still prevented."
+            case .untilBattery(let level):
+                detailLabel.stringValue = "Stays awake until the battery reaches \(level)%."
+            case .batteryLowAnyway:
+                detailLabel.stringValue = "Stays awake, though the battery is low."
+            case .none, .batteryRanLow:
                 detailLabel.stringValue = "Stays awake, even with the lid closed."
             }
         case (nil, false?):
-            detailLabel.stringValue = "Sleeps normally."
+            detailLabel.stringValue = note == .batteryRanLow ? "Battery ran low. Sleeps normally." : "Sleeps normally."
         case (nil, nil):
             detailLabel.stringValue = "Couldn’t read the current setting."
         }
     }
 
-    enum TimerStatus {
+    /// The line under the title says what ends prevention, or what last did.
+    enum Note: Equatable {
         case none
-        case endsAt(Date)
+        case timerEndsAt(Date)
         /// The timer ended but couldn't allow sleep without a password.
-        case endFailed
+        case timerEndFailed
+        /// On battery power, Sleepless allows sleep once the battery reaches this level.
+        case untilBattery(Int)
+        /// On battery power and low, but prevention was turned on anyway.
+        case batteryLowAnyway
+        /// The battery ran low but sleep couldn't be allowed without a password.
+        case lowBatteryFailed
+        /// Sleepless allowed sleep because the battery ran low.
+        case batteryRanLow
     }
 
     @objc private func switchChanged() {

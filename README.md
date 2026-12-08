@@ -2,7 +2,7 @@
 
 A native macOS menu bar toggle for `pmset disablesleep`, which keeps your Mac awake even with the lid closed.
 
-Sleepless puts a cup in your menu bar. It steams while sleep is prevented, so you can tell at a glance whether your Mac will sleep in your bag. Click it for a menu laid out like the Wi‑Fi and Bluetooth menus, with a **Prevent Sleep** switch at the top and timers that let your Mac sleep again on their own.
+Sleepless puts a cup in your menu bar. It steams while sleep is prevented, so you can tell at a glance whether your Mac will sleep in your bag. Click it for a menu laid out like the Wi‑Fi and Bluetooth menus, with a **Prevent Sleep** switch at the top, and timers and a low-battery setting that let your Mac sleep again on their own.
 
 | Menu bar | Meaning |
 | --- | --- |
@@ -37,6 +37,16 @@ While a timer runs, the menu says when it ends (“Stays awake until 3:45 PM.”
 A timer usually ends while you’re away with the lid closed, so nobody is there to type a password. That’s why timers need **Don’t Ask for Password**, and only ever change the setting through it. The first timer explains this and offers to turn it on, with the same single administrator prompt as the menu item. If the rule doesn’t work when the timer ends, for example because another sudo rule overrides it, the timer can’t allow sleep. Sleepless never leaves a password prompt waiting for you; the menu says “Timer ended. Sleep is still prevented.” instead, and the switch turns it off as usual.
 
 While Sleepless is running, a timer counts the time that passes, so changing the clock moves its end time rather than shortening or stretching it. Whenever Sleepless sees prevention turned off, the timer is cancelled, whether that was the switch, the widget, Control Center or Terminal. Turning off **Don’t Ask for Password** during a timer cancels it too, after asking. The end time is saved, so a timer carries on if Sleepless crashes or is killed, or your Mac restarts. At the next launch, Sleepless picks it up again by the clock, or allows sleep straight away if it has already ended. Quitting Sleepless cancels the timer, and the quit alert says so.
+
+## Low battery
+
+A Mac kept awake in a bag can run its battery flat. **Allow Sleep on Low Battery** lets it sleep again first: choose the level, from 10% to 50%, and when your Mac is on battery power and the battery reaches it while sleep is prevented, Sleepless turns **Prevent Sleep** off and cancels any timer. It's off by default, and it never acts while your Mac is plugged in. The bottom of the submenu shows the battery level and whether your Mac is on battery power or a power adapter. Macs without a battery don't show the menu item.
+
+While it's watching, the menu says so: “Stays awake until the battery reaches 20%.” Once it has allowed sleep, the menu says “Battery ran low. Sleeps normally.” until you turn **Prevent Sleep** on again.
+
+It acts once each time the battery runs low. If you turn **Prevent Sleep** on, or start a timer, while the battery is already at or below the level, Sleepless takes that as your choice and leaves it on, and the menu says “Stays awake, though the battery is low.” It watches again once you plug in, or once the battery charges a few percent past the level. Choosing a level that the battery has already reached allows sleep straight away. If Sleepless was relaunched while the battery was low and sleep prevented, it allows sleep too.
+
+Like a timer, it usually acts while you’re away with the lid closed, so it needs **Don’t Ask for Password** and offers to turn it on the first time, with the same explanation and single administrator prompt. It never shows a password prompt or an alert; if the rule doesn’t work when the battery runs low, the menu says “Battery ran low. Sleep is still prevented.” Turning off **Don’t Ask for Password** turns this off too, after asking. Nothing watches the battery once Sleepless has quit, and the quit alert says so.
 
 ## How it changes the setting
 
