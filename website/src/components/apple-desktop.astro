@@ -1,0 +1,83 @@
+---
+import { ChevronLeft, ChevronRight, DraftingCompass, Laptop, Moon, Settings, X } from "@lucide/astro";
+import "../styles/apple-desktop.css";
+
+const specs = [
+  ["Chip", "Apple M5 Pro"],
+  ["Memory", "48 GB"],
+  ["Startup disk", "Macintosh HD"],
+  ["Serial number", "DEMO-0001"],
+  ["macOS", "Golden Gate 27.2.1"],
+];
+---
+<div class="apple-popover" data-apple-popover hidden>
+  <div id="apple-menu" class="apple-menu glass" role="menu" aria-label="Apple menu">
+    <button type="button" role="menuitem" tabindex="-1" data-view="about"><Laptop />About This Mac</button>
+    <div role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" data-view="settings"><Settings />System Settings…</button>
+    <button type="button" role="menuitem" tabindex="-1" disabled><DraftingCompass />App Store</button>
+    <div role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false" aria-controls="apple-recents" data-recents>Recent Items<ChevronRight class="trailing" /></button>
+    <div role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" disabled>Force Quit Finder<span>⌥⇧⌘⎋</span></button>
+    <div role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" data-sleep>Sleep</button>
+    <button type="button" role="menuitem" tabindex="-1" disabled>Restart…</button>
+    <button type="button" role="menuitem" tabindex="-1" disabled>Shut Down…</button>
+    <div role="separator"></div>
+    <button type="button" role="menuitem" tabindex="-1" disabled>Lock Screen<span>⌃⌘Q</span></button>
+    <button type="button" role="menuitem" tabindex="-1" disabled>Log Out Demo User…<span>⇧⌘Q</span></button>
+  </div>
+
+  <div id="apple-recents" class="apple-menu glass" role="menu" aria-label="Recent Items" hidden>
+    <button type="button" role="menuitem" tabindex="-1" data-recent-app>
+      <img src={`${import.meta.env.BASE_URL}app-icon.png`} width="18" height="18" alt="" />Sleepless
+    </button>
+  </div>
+</div>
+
+<section role="dialog" aria-label="About This Mac" class="about-window" data-about-window hidden>
+  <div class="about-titlebar" data-drag-handle>
+    <button type="button" class="traffic-close" aria-label="Close window" title="Close window"><X size={8} stroke-width={3} /></button>
+    <i aria-hidden="true"></i><i aria-hidden="true"></i>
+  </div>
+
+  <div data-about-page="about" class="about-summary">
+    <div class="macbook" aria-hidden="true">
+      <div class="macbook-display"><i></i></div>
+      <div class="macbook-base"></div>
+    </div>
+    <h3>MacBook Pro</h3>
+    <p class="model-line">16-inch, M5 Pro</p>
+
+    <dl class="mac-specs">{specs.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <button type="button" class="mac-button" data-more-info>More Info…</button>
+    <small>Sleepless preview Mac</small>
+  </div>
+
+  <div data-about-page="settings" class="about-settings" hidden>
+    <p class="settings-path"><button type="button" data-back-about aria-label="Back to About This Mac"><ChevronLeft size={14} /></button>General <ChevronRight size={11} /> About</p>
+    <Laptop size={28} aria-hidden="true" />
+    <h3>MacBook Pro</h3>
+    <p class="model-line">16-inch, M5 Pro</p>
+    <dl class="settings-specs">{specs.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <div class="about-sleep"><span>Prevent Sleep</span><strong data-about-status>On</strong></div>
+    <button type="button" class="mac-button" data-open-sleepless>Open Sleepless</button>
+  </div>
+</section>
+
+<div class="sleep-prompt glass" role="dialog" aria-labelledby="sleep-choice" hidden>
+  <Moon size={20} aria-hidden="true" />
+  <h3 id="sleep-choice">Prevent Sleep is on</h3>
+  <p>Turn it off to let this preview Mac sleep.</p>
+  <div>
+    <button type="button" class="mac-button" data-keep-awake>Keep awake</button>
+    <button type="button" class="mac-button" data-allow-sleep>Allow sleep</button>
+  </div>
+</div>
+
+<div class="sleep-screen" hidden>
+  <Moon size={28} aria-hidden="true" />
+  <strong>Mac asleep</strong>
+  <button type="button" class="mac-button" data-wake>Wake Mac</button>
+</div>

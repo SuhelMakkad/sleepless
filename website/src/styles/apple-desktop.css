@@ -1,0 +1,358 @@
+.desktop {
+  container-type: inline-size;
+}
+
+.system-left .apple-trigger {
+  display: grid;
+  place-items: center;
+  min-width: 31px;
+  height: 25px;
+  margin-left: -8px;
+  border-radius: 7px;
+  background: transparent;
+  color: #faf9ff;
+}
+.apple-trigger svg {
+  width: 13px;
+  height: 15px;
+}
+.apple-trigger[aria-expanded="true"] {
+  background: #ffffff32;
+}
+
+.apple-popover {
+  z-index: 5;
+  position: absolute;
+  top: var(--bar-height);
+  left: 4px;
+  width: min(244px, calc(100% - 8px));
+}
+.apple-popover .apple-menu {
+  padding: 5px;
+  border-radius: 10px;
+  background: linear-gradient(155deg, #2c2d36ef, #252733e8);
+  transform-origin: 12px top;
+  animation: apple-appear 120ms ease-out;
+}
+.apple-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 24px;
+  padding: 4px 8px;
+  gap: 8px;
+  border-radius: 4px;
+  background: transparent;
+  color: #f5f5f8;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 530;
+}
+.apple-menu button:disabled {
+  color: #aaaab2;
+  cursor: default;
+}
+.apple-menu button span,
+.apple-menu .trailing {
+  margin-left: auto;
+}
+.apple-menu button span {
+  color: #96939f;
+  font-size: 11px;
+}
+.apple-menu svg {
+  width: 12px;
+  height: 12px;
+}
+.apple-menu [role="separator"] {
+  height: 1px;
+  margin: 4px 7px;
+  background: #ffffff27;
+}
+
+.apple-menu button:focus-visible {
+  outline: 0;
+  background: #555479;
+  color: white;
+}
+#apple-recents {
+  position: absolute;
+  top: 84px;
+  left: calc(100% - 3px);
+  width: 132px;
+}
+@container (max-width: 390px) {
+  #apple-recents {
+    left: auto;
+    right: 3px;
+    top: 120px;
+  }
+}
+
+.about-window {
+  position: absolute;
+  z-index: 2;
+  top: 50px;
+  left: max(6px, calc(50% - 115px));
+  width: min(230px, calc(100% - 12px));
+  border: 1px solid #ffffff30;
+  border-radius: 14px;
+  color: #f4f3f5;
+  background: linear-gradient(145deg, #36363bf5, #39363bf2);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow:
+    inset 0 1px #ffffff12,
+    0 15px 35px #08070c66;
+  animation: apple-appear 150ms ease-out;
+}
+.about-titlebar {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.about-titlebar:active {
+  cursor: grabbing;
+}
+.about-titlebar i,
+.traffic-close {
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #ffffff15;
+}
+.about-titlebar i {
+  background: #ffffff27;
+}
+.traffic-close {
+  position: relative;
+  display: grid;
+  place-content: center;
+  background: #f16960;
+  color: #662420;
+  padding: 0;
+}
+.traffic-close::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.traffic-close svg {
+  opacity: 0;
+}
+.traffic-close:focus-visible svg {
+  opacity: 1;
+}
+
+.about-summary {
+  text-align: center;
+  padding: 9px 12px 18px;
+}
+.macbook {
+  position: relative;
+  width: 139px;
+  margin: 17px auto 28px;
+  filter: drop-shadow(0 2px 2px #17161b80);
+}
+.macbook-display {
+  position: relative;
+  width: 113px;
+  height: 73px;
+  margin: auto;
+  border: 2px solid #151519;
+  border-bottom-width: 5px;
+  border-radius: 3px 3px 1px 1px;
+  box-shadow: 0 0 0 1px #737174;
+  background: linear-gradient(160deg, #3d92cb, #57aff1);
+}
+.macbook-display i {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 3px;
+  border-radius: 0 0 2px 2px;
+  background: #151519;
+}
+.macbook-base {
+  height: 5px;
+  background: linear-gradient(
+    to right,
+    #35343a,
+    #8a898f 12%,
+    #514f54 48%,
+    #8c8a8f 88%,
+    #343338
+  );
+  border-radius: 1px 1px 8px 8px;
+  border-bottom: 2px solid #36343a;
+}
+.about-window h3 {
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -0.045em;
+  font-weight: 720;
+}
+.model-line {
+  margin: 3px 0 0;
+  font-size: 10px;
+  color: #c0bcc3;
+}
+.mac-specs {
+  display: grid;
+  gap: 4px;
+  margin: 17px 0 16px;
+  font-size: 10px;
+}
+.mac-specs div {
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  gap: 9px;
+}
+.mac-specs dt {
+  text-align: right;
+  font-weight: 600;
+}
+.mac-specs dd {
+  text-align: left;
+  margin: 0;
+  color: #bfbcc2;
+}
+.mac-button {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 570;
+  color: #faf8fd;
+  border-radius: 5px;
+  background: #ffffff25;
+  box-shadow: inset 0 1px #ffffff10;
+}
+.about-summary small {
+  display: block;
+  margin-top: 14px;
+  color: #ada9b1;
+  font-size: 9px;
+}
+.about-settings {
+  padding: 0 13px 16px;
+}
+.settings-path {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 15px;
+  font-size: 11px;
+  color: #d5d1db;
+}
+.settings-path button {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: 4px;
+  background: #ffffff17;
+}
+.about-settings > svg {
+  color: #c3b3df;
+  margin-bottom: 4px;
+}
+.settings-specs,
+.about-sleep {
+  border: 1px solid #ffffff13;
+  background: #ffffff09;
+  border-radius: 7px;
+}
+.settings-specs {
+  margin: 12px 0 8px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+.settings-specs div,
+.about-sleep {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-specs div {
+  padding-block: 5px;
+}
+.settings-specs div + div {
+  border-top: 1px solid #ffffff15;
+}
+.settings-specs dd {
+  margin: 0;
+  color: #d0ccd4;
+}
+.about-sleep {
+  padding: 7px 8px;
+  margin-bottom: 10px;
+  font-size: 11px;
+}
+
+.sleep-prompt,
+.sleep-screen {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.sleep-prompt {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(245px, calc(100% - 16px));
+  gap: 8px;
+  border-radius: 13px;
+  padding: 17px 12px;
+}
+.sleep-prompt h3 {
+  font-size: 16px;
+}
+.sleep-prompt p {
+  font-size: 12px;
+  color: #d8d1e0;
+}
+.sleep-prompt > div {
+  display: flex;
+  gap: 6px;
+  margin-top: 5px;
+}
+.sleep-screen {
+  inset: 0;
+  align-content: center;
+  gap: 13px;
+  background: #121119;
+  color: #d4cae3;
+}
+
+@keyframes apple-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.99);
+  }
+}
+@media (hover: hover) {
+  .apple-trigger:hover {
+    background: #ffffff24;
+  }
+  .apple-menu button:enabled:hover {
+    background: #555479;
+  }
+  .traffic-close:hover svg {
+    opacity: 1;
+  }
+  .mac-button:hover {
+    background: #ffffff36;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-window,
+  .apple-popover .apple-menu {
+    animation: none;
+  }
+}

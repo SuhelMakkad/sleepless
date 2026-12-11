@@ -2,10 +2,13 @@
 TESTING_PLUGINS := $(abspath $(dir $(shell xcrun --find swift))../lib/swift/host/plugins/testing)
 TEST_FLAGS := $(if $(wildcard $(TESTING_PLUGINS)),-Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS))
 
-.PHONY: build test run install uninstall icon clean xcode-project build-widgets install-widgets
+.PHONY: build download test run install uninstall icon clean xcode-project build-widgets install-widgets
 
 build:
 	./scripts/build-app.sh
+
+download:
+	./scripts/build-app.sh --dmg
 
 test:
 	swift test $(TEST_FLAGS)

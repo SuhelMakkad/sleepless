@@ -1,0 +1,42 @@
+---
+interface Props {
+  kind: "cup" | "hourglass" | "battery";
+  class?: string;
+}
+
+const { kind, class: className } = Astro.props;
+---
+<svg class={className} viewBox="0 0 32 32" fill="none" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+  {kind === "cup" && (
+    <g>
+      <path fill="#9283cd" d="M8 3h2v3H8zM15 1h2v4h-2zM21 4h2v3h-2z" />
+      <path fill="#dbc8ff" d="M10 6h2v3h-2zM13 5h2v3h-2zM19 7h2v3h-2z" />
+      <path fill="#ac95e6" d="M3 12h20v2h6v2h2v6h-2v2h-7v2h-2v2H8v-2H5v-3H3z" />
+      <path fill="#e8d8ff" d="M3 12h20v2H3zM3 14h3v8H3zM23 14h5v2h-5zM6 22h2v3H6z" />
+      <path fill="#cbb9f6" d="M6 15h14v8h-2v3H9v-2H7v-3H6z" />
+      <path fill="#332944" d="M23 17h5v4h-5z" />
+      <path fill="#836daf" d="M9 26h11v2H9zM2 29h23v2H2z" />
+      <path fill="#c7b4e8" d="M0 28h27v2H0z" />
+    </g>
+  )}
+  {kind === "hourglass" && (
+    <g>
+      <path fill="#77649e" d="M6 2h21v4H6zM6 27h21v4H6z" />
+      <path fill="#ddcafc" d="M5 1h21v3H5zM5 27h21v2H5z" />
+      <path fill="#9c8cb8" d="M8 5h2v6h2v2h2v2h2v2h-2v2h-2v2h-2v6H8v-7h2v-2h2v-2h1v-1h-2v-2H9v-2H8zM22 5h2v6h-1v2h-2v2h-2v2h2v2h2v2h1v6h-2v-6h-2v-2h-2v-2h-2v-2h2v-2h2v-2h2z" />
+      <path fill="#e7d0ff" d="M10 5h2v5h-2zM20 21h2v5h-2z" />
+      <path fill="#e3ac86" d="M11 9h10v2h-2v2h-2v2h-2v-2h-2v-2h-2zM15 17h2v2h-2zM15 21h2v2h3v2h2v2H10v-2h2v-2h3z" />
+      <path fill="#ffe1a4" d="M11 9h10v1H11zM12 24h3v-2h2v2h-2v2h-3z" />
+    </g>
+  )}
+  {kind === "battery" && (
+    <g>
+      <path fill="#618f79" d="M2 9h25v2h2v3h3v7h-3v3h-2v2H2v-2H0V11h2z" />
+      <path fill="#d1edcc" d="M2 8h25v2H2zM0 10h3v13H0zM3 23h24v2H3zM27 10h2v13h-2zM29 13h2v6h-2z" />
+      <path fill="#294039" d="M3 11h23v11H3z" />
+      <path fill="#9fcfa3" d="M5 13h5v7H5zM12 13h5v7h-5z" />
+      <path fill="#ddf1bd" d="M5 12h5v2H5zM12 12h5v2h-5z" />
+      <path fill="#557660" d="M19 12h5v8h-5z" />
+    </g>
+  )}
+</svg>

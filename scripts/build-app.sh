@@ -1,21 +1,47 @@
 #!/usr/bin/env bash
-# Builds build/Sleepless.app from the SwiftPM executable and signs it ad hoc.
+# Build the local app, or package a universal copy for the website with --dmg.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-swift build -c release --product Sleepless
-bin_dir=$(swift build -c release --show-bin-path)
+app=build/Sleepless.app
+flags=(-c release)
 
-rm -rf build/Sleepless.app
-mkdir -p build/Sleepless.app/Contents/MacOS build/Sleepless.app/Contents/Resources
+if [[ ${1:-} == --dmg ]]; then
+  mkdir -p build
+  staging=$(mktemp -d build/download.XXXXXX)
+  trap 'rm -rf "$staging"' EXIT
 
-cp "$bin_dir/Sleepless" build/Sleepless.app/Contents/MacOS/Sleepless
-cp Resources/Info.plist build/Sleepless.app/Contents/Info.plist
-cp Resources/AppIcon.icns build/Sleepless.app/Contents/Resources/AppIcon.icns
+  app="$staging/volume/Sleepless.app"
+  flags+=(--arch arm64 --arch x86_64 --scratch-path .build/universal --disable-local-rpath)
+fi
 
-plutil -lint -s build/Sleepless.app/Contents/Info.plist
-codesign --force --sign - --timestamp=none build/Sleepless.app
-codesign --verify --strict build/Sleepless.app
+swift build "${flags[@]}" --product Sleepless
+bin_dir=$(swift build "${flags[@]}" --show-bin-path)
 
-echo "Built build/Sleepless.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+
+cp "$bin_dir/Sleepless" "$app/Contents/MacOS/Sleepless"
+cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+
+plutil -lint -s "$app/Contents/Info.plist"
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --strict "$app"
+
+if [[ ${1:-} == --dmg ]]; then
+  for arch in arm64 x86_64; do
+    lipo -verify_arch "$arch" "$app/Contents/MacOS/Sleepless"
+  done
+
+  ln -s /Applications "$staging/volume/Applications"
+
+  hdiutil create -volname Sleepless -fs HFS+ -format UDZO -srcfolder "$staging/volume" "$staging/sleepless.dmg"
+  hdiutil verify "$staging/sleepless.dmg"
+
+  mkdir -p website/public/downloads
+  mv "$staging/sleepless.dmg" website/public/downloads/sleepless.dmg
+else
+  echo "Built $app"
+fi

@@ -1,0 +1,345 @@
+.control-center {
+  --unit: 39px;
+  --gap: 6px;
+  --double: calc(2 * var(--unit) + var(--gap));
+  --resize-dur: 540ms;
+  --resize-ease: cubic-bezier(0.25, 0.1, 0.2, 1);
+
+  padding: 9px;
+  border: 1px solid #ffffff21;
+  border-radius: 17px;
+  background: linear-gradient(150deg, #19191ed6, #17161eed);
+  box-shadow:
+    inset 0 1px #ffffff17,
+    0 8px 26px #05040b55;
+  backdrop-filter: blur(20px) saturate(115%);
+  -webkit-backdrop-filter: blur(20px) saturate(115%);
+}
+
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(5, var(--unit));
+  grid-template-rows: repeat(2, var(--unit)) auto repeat(4, var(--unit));
+  gap: var(--gap);
+
+  grid-template-areas:
+    "wifi wifi wifi media media"
+    "bt bt bt media media"
+    "sleep-row sleep-row sleep-row sleep-row sleep-row"
+    "stage stage stage stage mirror"
+    "air air air mode dock"
+    "display display display display display"
+    "sound sound sound sound sound";
+}
+.cc-wifi {
+  grid-area: wifi;
+}
+.cc-bluetooth {
+  grid-area: bt;
+}
+.cc-media {
+  grid-area: media;
+}
+.cc-sleep-row {
+  grid-area: sleep-row;
+  display: flex;
+  gap: var(--gap);
+}
+.cc-stage {
+  grid-area: stage;
+  gap: 5px;
+  padding: 6px;
+}
+.cc-mirror {
+  grid-area: mirror;
+}
+.cc-mode {
+  grid-area: mode;
+}
+.cc-dock {
+  grid-area: dock;
+}
+.cc-air {
+  grid-area: air;
+}
+.cc-display {
+  grid-area: display;
+}
+.cc-sound {
+  grid-area: sound;
+}
+
+.cc-tile {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #ffffff13;
+  border-radius: 22px;
+  background: linear-gradient(140deg, #59596156, #46444d70);
+  box-shadow:
+    inset 0 1px #ffffff12,
+    inset 0 -1px 2px #ffffff08,
+    0 1px 2px #08070a38;
+  color: #f9f8fb;
+  text-align: left;
+  font:
+    10px/1.17 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+.cc-tile b,
+.cc-tile small {
+  display: block;
+}
+.cc-tile b {
+  font-weight: 650;
+}
+.cc-tile small {
+  margin-top: 1px;
+  font-size: 9px;
+  color: #cbcbd0;
+}
+
+.cc-pill,
+.cc-icon {
+  display: flex;
+  align-items: center;
+}
+.cc-pill {
+  padding: 6px 9px;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.cc-pill small {
+  margin-top: 2px;
+  font-size: 10px;
+}
+.cc-icon {
+  justify-content: center;
+}
+.cc-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+.cc-stage,
+.cc-dock {
+  color: #b3b2bd;
+}
+.cc-bubble {
+  display: grid;
+  place-items: center;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: white;
+  color: #087af4;
+}
+.cc-bubble svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.5;
+}
+.cc-focus .cc-bubble {
+  background: #ffffff33;
+  color: white;
+}
+.cc-focus svg {
+  fill: currentColor;
+}
+.cc-mode {
+  color: #18171d;
+  background: #fff;
+}
+.cc-mode svg {
+  stroke-width: 2.5;
+}
+
+.cc-media {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px;
+  background:
+    radial-gradient(ellipse at 25% 25%, #ffffff10, transparent 25%),
+    linear-gradient(160deg, #56555d66, #302f3966);
+}
+.cc-media div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #a19fa878;
+}
+.cc-media svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.cc-sleep {
+  position: relative;
+  width: var(--double);
+  height: var(--double);
+  padding: 0;
+  overflow: hidden;
+
+  transition:
+    width var(--resize-dur) var(--resize-ease),
+    height var(--resize-dur) var(--resize-ease),
+    color 180ms ease,
+    background-color 180ms ease;
+}
+.cc-sleep[aria-checked="true"] {
+  color: #342846;
+  background: #eee9f5;
+}
+.cc-sleep[aria-checked="true"] small {
+  color: #5b5065;
+}
+.cc-sleep .status-cup {
+  position: absolute;
+  top: calc(var(--unit) / 2 - 1px);
+  left: calc(var(--unit) / 2 - 1px);
+  transform: translate(-50%, -50%);
+}
+.cc-sleep:focus-visible {
+  outline-offset: 1px;
+}
+
+.cc-sleep-label {
+  position: absolute;
+  bottom: 9px;
+  left: 8px;
+  right: 2px;
+  line-height: 1.08;
+
+  transition:
+    left var(--resize-dur) var(--resize-ease),
+    bottom var(--resize-dur) var(--resize-ease),
+    opacity 180ms ease;
+}
+.control-center:not([data-size="large"]) .cc-sleep {
+  height: var(--unit);
+}
+.control-center:not([data-size="large"]) .cc-sleep-label {
+  left: calc(var(--unit) - 6px);
+  bottom: 3px;
+}
+[data-size="small"] .cc-sleep {
+  width: var(--unit);
+}
+[data-size="small"] .cc-sleep-label {
+  opacity: 0;
+}
+
+.cc-focus {
+  position: relative;
+  flex: 1;
+  align-items: flex-start;
+  padding: 7px 8px;
+}
+.cc-focus b {
+  position: absolute;
+  left: 9px;
+  bottom: 9px;
+
+  transition:
+    left var(--resize-dur) var(--resize-ease),
+    bottom var(--resize-dur) var(--resize-ease);
+}
+.control-center:not([data-size="large"]) .cc-focus b {
+  left: 35px;
+  bottom: 12px;
+}
+.cc-slider {
+  padding: 7px 10px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+.cc-slider div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cc-slider svg {
+  width: 10px;
+  height: 10px;
+}
+.cc-slider i {
+  flex: 1;
+  height: 3px;
+  border-radius: 3px;
+  background: #ffffff2d;
+}
+.cc-display div {
+  color: #b5b3bd;
+}
+.cc-sound i {
+  background: linear-gradient(to right, #faf9fc 68%, #ffffff2d 68%);
+}
+
+.cc-footer {
+  display: flex;
+  min-height: 32px;
+  padding-top: 6px;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+.cc-footer button,
+.cc-footer label {
+  border: 1px solid #ffffff1a;
+  border-radius: 12px;
+  padding: 3px 7px;
+  color: #e3e1e9;
+  background: #ffffff12;
+  font:
+    10px/1.3 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+.cc-footer fieldset {
+  display: flex;
+  gap: 3px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.cc-footer label {
+  position: relative;
+  cursor: pointer;
+}
+.cc-footer label:has(:checked) {
+  background: #ece8f4;
+  color: #292232;
+}
+.cc-footer label:has(:focus-visible) {
+  outline: 2px solid var(--lilac);
+}
+.cc-footer input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .cc-sleep:hover,
+  .cc-footer button:hover {
+    filter: brightness(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-sleep,
+  .cc-sleep-label,
+  .cc-focus b {
+    transition: none;
+  }
+}

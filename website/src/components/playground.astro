@@ -1,0 +1,60 @@
+---
+import { MousePointer2, Wifi } from "@lucide/astro";
+
+import AppleIcon from "./apple-icon.astro";
+import AppleDesktop from "./apple-desktop.astro";
+import BatteryMenu from "./battery-menu.astro";
+import SleepMenu from "./sleep-menu.astro";
+import ControlCenter from "./control-center.astro";
+import StatusCup from "./status-cup.astro";
+import wallpaper from "../assets/night-lake.webp";
+import "../styles/playground.css";
+---
+<section id="playground" class="playground" aria-label="Interactive Sleepless playground" data-awake="true" data-nosnippet>
+  <div class="desktop-frame">
+    <div class="desktop">
+      <img class="wallpaper" src={wallpaper.src} width={wallpaper.width} height={wallpaper.height} alt="" fetchpriority="high" />
+
+      <div class="system-bar">
+        <div class="system-left">
+          <button type="button" class="apple-trigger" aria-label="Apple menu" title="Apple menu" aria-expanded="false" aria-haspopup="menu" aria-controls="apple-menu"><AppleIcon /></button>
+          <b aria-hidden="true">Finder</b><span aria-hidden="true">File</span><span aria-hidden="true">Edit</span><span aria-hidden="true">View</span>
+        </div>
+        <div class="system-right">
+          <button type="button" class="bar-trigger system-cup" aria-label="Sleepless menu" title="Sleepless menu" aria-expanded="false" aria-controls="sleepless-menu">
+            <StatusCup size={18} />
+          </button>
+          <Wifi size={14} aria-hidden="true" />
+          <BatteryMenu />
+          <button type="button" class="bar-trigger cc-bar-icon" aria-label="Control Center" title="Control Center" aria-expanded="false" aria-controls="control-center">
+            <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="1.5" y="2" width="15" height="5.5" rx="2.75" />
+              <rect x="1.5" y="10.5" width="15" height="5.5" rx="2.75" />
+              <circle cx="5" cy="4.8" r="1.6" fill="currentColor" /><circle cx="13" cy="13.3" r="1.6" fill="currentColor" />
+            </svg>
+          </button>
+          <span data-clock aria-hidden="true">10:42 PM</span>
+        </div>
+      </div>
+
+      <AppleDesktop />
+      <div class="app-surfaces">
+        <button type="button" class="desktop-widget glass" role="switch" aria-label="Prevent Sleep, desktop widget" aria-checked="true" data-toggle>
+          <StatusCup size={31} class="widget-cup" />
+          <strong>Prevent Sleep</strong><small data-short-status>Stays awake</small>
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+
+        <SleepMenu />
+        <ControlCenter />
+      </div>
+    </div>
+  </div>
+
+  <p class="demo-caption"><MousePointer2 size={13} aria-hidden="true" /><span data-hint>Try the desktop widget, menu bar cup, or Control Center.</span><span data-apple-hint hidden></span></p>
+  <span class="sr-only" aria-live="polite" data-announcement></span>
+</section>
+
+<script>
+  import "../playground";
+</script>
