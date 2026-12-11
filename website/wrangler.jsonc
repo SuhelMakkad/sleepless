@@ -1,0 +1,9 @@
+{
+  "name": "sleepless",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-11",
+  "vars": {
+    "BUN_VERSION": "1.4.3",
+    "NODE_VERSION": "24.18.0"
+  }
+}
