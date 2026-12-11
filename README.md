@@ -11,9 +11,9 @@ Sleepless puts a cup in your menu bar. It steams while sleep is prevented, so yo
 
 ## Install
 
-Download [sleepless.dmg](website/public/downloads/sleepless.dmg?raw=true) for macOS 14 or later on Apple silicon or Intel. Open the disk image, drag **Sleepless** into **Applications**, then open it from there. The cup appears in your menu bar.
+Download [sleepless.dmg](https://sleepless.hostleaf.cloud/downloads/sleepless.dmg) for macOS 14 or later on Apple silicon or Intel. Open the disk image, drag **Sleepless** into **Applications**, then open it from there. The cup appears in your menu bar.
 
-This build is ad hoc signed. If macOS can’t verify the app on first launch, see [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
+The bundled menu bar build is ad hoc signed. If macOS can’t verify the app on first launch, see [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
 
 ### Build from source
 
@@ -144,7 +144,7 @@ The widget build is an Xcode project generated from `project.yml` (`make xcode-p
 
 ## Website
 
-The public site and interactive demo live in [website](website/). To preview them locally with Bun:
+The [public website](https://sleepless.hostleaf.cloud/) and interactive demo live in [website](website/). To preview them locally with Bun:
 
 ```bash
 cd website
@@ -152,6 +152,10 @@ bun install
 bun run dev
 ```
 
-After changing the app, run `make download` from the repository root on macOS to refresh the universal disk image in `website/public/downloads/`. Run `bun run build` in `website/` to include that image in the static site in `dist/`.
+Cloudflare Pages builds and deploys every push to `main`, including merged pull requests. Branch pushes get a preview deployment and a GitHub check. Pages runs `bun run build` in `website/`, which tests the download handler before building Astro into `dist/`.
+
+Both macOS download buttons use `/downloads/sleepless.dmg`. Cloudflare checks the latest stable GitHub release and redirects to its uploaded `sleepless.dmg` (or its only DMG if it has a versioned filename). Release lookups are cached for one minute. Attach the distributable installer to a draft release before publishing it. The buttons pick it up without a website deployment.
+
+The site falls back to the bundled universal menu bar app when a release installer is unavailable. To refresh that fallback, run `make download` from the repository root on macOS. The optional desktop widget requires the separate [widget build](#widget-and-control-center).
 
 Add user-facing changes to [CHANGELOG.md](CHANGELOG.md), newest first. The website renders that file at `/changelog/` on every build.
