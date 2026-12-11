@@ -1,5 +1,6 @@
 ---
-import { ArrowUpRight } from "@lucide/astro";
+import { getImage } from "astro:assets";
+import { ArrowUpRight, Menu, X } from "@lucide/astro";
 import Brand from "../components/brand.astro";
 import GitHubIcon from "../components/github-icon.astro";
 
@@ -10,21 +11,25 @@ interface Props {
   title: string;
   description: string;
   structuredData: Record<string, unknown>;
+  artwork?: { image: ImageMetadata; alt: string };
 }
 
-const { title, description, structuredData } = Astro.props;
+const { title, description, structuredData, artwork } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const home = canonical.pathname === "/" ? "" : "/";
 
-const preview = new URL("/sleepless-preview.jpg", canonical);
-const previewAlt = "Sleepless. Lid closed. Mac awake. The app’s steaming cup icon over a lake at night.";
+const previewPath = artwork
+  ? (await getImage({ src: artwork.image, width: 1200, height: 630, fit: "cover", position: "right", format: "jpg" })).src
+  : "/sleepless-preview.jpg";
+const preview = new URL(previewPath, canonical);
+const previewAlt = artwork?.alt ?? "Sleepless. Lid closed. Mac awake. The app’s steaming cup icon over a lake at night.";
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#101017" />
+    <meta name="theme-color" content="#0c0d29" />
 
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -50,14 +55,17 @@ const previewAlt = "Sleepless. Lid closed. Mac awake. The app’s steaming cup i
     <header class="site-header">
       <div class="wrap header-inner">
         <Brand href={home || "#top"} />
-        <nav aria-label="Main navigation">
-          <a href={`${home}#playground`} class="playground-link">Playground</a>
+        <nav id="navigation" aria-label="Main navigation">
           <a class="features-link" href={`${home}#features`}>Features</a>
+          <a href={`${home}#playground`}>Playground</a>
           <a href={guidePath} aria-current={canonical.pathname === guidePath ? "page" : undefined}>Guide</a>
           <a href={changelogPath} aria-current={canonical.pathname === changelogPath ? "page" : undefined}>Changelog</a>
           <a href={`${home}#install`}>Install</a>
         </nav>
         <a class="repo-button" href={repo} aria-label="Sleepless on GitHub"><GitHubIcon /><span>GitHub</span><ArrowUpRight size={14} aria-hidden="true" /></a>
+        <button class="nav-toggle" aria-label="Navigation menu" aria-controls="navigation" aria-expanded="false" type="button">
+          <Menu size={22} aria-hidden="true" /><X size={22} aria-hidden="true" />
+        </button>
       </div>
     </header>
 
@@ -69,8 +77,35 @@ const previewAlt = "Sleepless. Lid closed. Mac awake. The app’s steaming cup i
       <div class="wrap footer-inner">
         <Brand href={home || "#top"} />
         <span>Made by <a href={author.url}>{author.name}</a></span>
-        <a class="footer-source" href={repo}>Source code <ArrowUpRight size={14} /></a>
+        <nav aria-label="Footer">
+          <a href={guidePath}>Guide</a>
+          <a href={changelogPath}>Changelog</a>
+          <a class="footer-source" href={repo}>Source code <ArrowUpRight size={14} /></a>
+        </nav>
       </div>
     </footer>
+    <script>
+      const nav = document.querySelector<HTMLElement>("#navigation")!;
+      const toggle = document.querySelector<HTMLButtonElement>(".nav-toggle")!;
+      function setOpen(open: boolean) {
+        toggle.setAttribute("aria-expanded", String(open));
+        nav.classList.toggle("is-open", open);
+        if (open) nav.querySelector("a")?.focus({ preventScroll: true });
+      }
+      toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+      document.addEventListener("click", event => {
+        if (!toggle.contains(event.target as Node)) setOpen(false);
+      });
+      document.addEventListener("focusin", event => {
+        const target = event.target as Node;
+        if (!toggle.contains(target) && !nav.contains(target)) setOpen(false);
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && nav.classList.contains("is-open")) {
+          setOpen(false);
+          toggle.focus();
+        }
+      });
+    </script>
   </body>
 </html>

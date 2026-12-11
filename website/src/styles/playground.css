@@ -1,9 +1,9 @@
-.playground {
+.demo {
   min-width: 0;
 }
 .desktop-frame {
-  border: 1px solid #58515f;
-  border-radius: 10px;
+  border: 1px solid #ffffff45;
+  border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 22px 50px -25px #030107;
   background: #201d28;
@@ -12,7 +12,7 @@
   --bar-height: 29px;
   position: relative;
   isolation: isolate;
-  height: 448px;
+  height: 458px;
   font:
     13px/1.25 -apple-system,
     BlinkMacSystemFont,
@@ -38,7 +38,7 @@
   height: var(--bar-height);
   background: #211d36b8;
   box-shadow: 0 1px #ffffff14;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 520;
   color: #f5f1fd;
 }
@@ -203,7 +203,7 @@
 }
 
 [aria-checked="true"] .switch {
-  background: #6cb57c;
+  background: #39c56f;
 }
 [aria-checked="true"] .switch::after {
   transform: translateX(12px);
@@ -363,7 +363,7 @@
 }
 .widget-cup {
   margin-bottom: auto;
-  color: #e8ae7c;
+  color: #ffb461;
 }
 .desktop-widget strong {
   font-size: 15px;
@@ -374,8 +374,20 @@
   font-size: 11px;
   color: #d3ccdc;
 }
+
+.desktop-widget .switch {
+  width: 38px;
+  height: 22px;
+}
+.desktop-widget .switch::after {
+  width: 18px;
+  height: 18px;
+}
 .desktop-widget[aria-checked="true"] .switch {
-  background: #c78044;
+  background: #ef942f;
+}
+.desktop-widget[aria-checked="true"] .switch::after {
+  transform: translateX(16px);
 }
 
 .demo-caption {
@@ -384,9 +396,9 @@
   justify-content: center;
   gap: 6px;
   min-height: 28px;
-  margin-top: 6px;
+  margin-top: 10px;
   color: var(--quiet);
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
 }
 .demo-caption svg {
@@ -444,7 +456,8 @@
     --menu-row: 28px;
   }
 }
-@container (max-width: 310px) {
+@container (max-width: 325px) {
+  .system-left b,
   .system-right > svg {
     display: none;
   }

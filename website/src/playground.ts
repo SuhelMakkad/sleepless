@@ -1,7 +1,10 @@
+import { connectQuickWidget, timeFormat } from "./quick-widget";
 import { setupAppleDesktop } from "./apple-desktop";
 import { defaultPresets, durationLabel } from "./timer-presets";
 
 const demo = document.querySelector<HTMLElement>("#playground")!;
+const quickWidget = document.querySelector<HTMLElement>(".quick-widget")!;
+const previewOptions = demo.querySelectorAll<HTMLButtonElement>("[data-preview]");
 const switches = demo.querySelectorAll<HTMLButtonElement>("[data-toggle]");
 
 function element<T extends HTMLElement = HTMLElement>(selector: string) {
@@ -39,11 +42,6 @@ const editPresets = element<HTMLDialogElement>("#edit-presets");
 const presetInput = element<HTMLInputElement>('[name="presets"]');
 const consent = element<HTMLDialogElement>("#password-consent");
 
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 let awake = true;
 let running = true;
 let presets = [...defaultPresets];
@@ -69,6 +67,7 @@ function render(announce = true) {
     detail = `Stays awake down to ${threshold}% battery.`;
   }
 
+  renderWidget(awake, duration, until, running ? threshold : "0");
   element("[data-menu-status]").textContent = detail;
   element("[data-short-status]").textContent = shortStatus;
   element("[data-control-status]").textContent = awake ? "On" : "Off";
@@ -108,6 +107,25 @@ function toggleSleep() {
 
 switches.forEach((control) => control.addEventListener("click", toggleSleep));
 
+quickWidget.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element) || !event.target.closest("button")) return;
+  quickWidget.dataset.tried = "";
+  appleDesktop.dismiss();
+});
+const renderWidget = connectQuickWidget(quickWidget, {
+  toggle: toggleSleep,
+  chooseDuration(minutes) {
+    if (minutes) {
+      startTimer(minutes);
+    } else {
+      clearTimer();
+      running = true;
+      awake = true;
+      render();
+    }
+  },
+});
+
 function withPermission(action: () => void) {
   if (password.getAttribute("aria-pressed") === "true") {
     action();
@@ -129,6 +147,7 @@ element("[data-consent]").addEventListener("click", () => {
 
 function startTimer(minutes: number) {
   withPermission(() => {
+    running = true;
     duration = minutes;
     until = Date.now() + minutes * 60_000;
     awake = true;
@@ -317,6 +336,12 @@ function setBarMenu(next?: typeof cupMenu) {
 
   openBarMenu = next;
   hint.textContent = next?.hint ?? desktopHint;
+  const preview = next === cupMenu
+    ? "menu"
+    : next === controlCenter ? "controls" : "widget";
+  previewOptions.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.preview === preview));
+  });
   if (!next) return;
 
   appleDesktop.dismiss();
@@ -332,6 +357,18 @@ function openSleepless() {
 }
 
 element("[data-reopen]").addEventListener("click", openSleepless);
+
+previewOptions.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.preview === "menu") openSleepless();
+    else if (button.dataset.preview === "controls") setBarMenu(controlCenter);
+    else {
+      appleDesktop.dismiss();
+      setBarMenu();
+      element<HTMLButtonElement>(".desktop-widget").focus({ preventScroll: true });
+    }
+  });
+});
 
 for (const menu of [cupMenu, batteryMenu, controlCenter]) {
   menu.trigger.addEventListener("click", () => {

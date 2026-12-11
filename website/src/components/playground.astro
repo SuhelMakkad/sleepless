@@ -10,10 +10,10 @@ import StatusCup from "./status-cup.astro";
 import wallpaper from "../assets/night-lake.webp";
 import "../styles/playground.css";
 ---
-<section id="playground" class="playground" aria-label="Interactive Sleepless playground" data-awake="true" data-nosnippet>
+<div class="demo" data-nosnippet>
   <div class="desktop-frame">
     <div class="desktop">
-      <img class="wallpaper" src={wallpaper.src} width={wallpaper.width} height={wallpaper.height} alt="" fetchpriority="high" />
+      <img class="wallpaper" src={wallpaper.src} width={wallpaper.width} height={wallpaper.height} alt="" loading="lazy" />
 
       <div class="system-bar">
         <div class="system-left">
@@ -53,7 +53,7 @@ import "../styles/playground.css";
 
   <p class="demo-caption"><MousePointer2 size={13} aria-hidden="true" /><span data-hint>Try the desktop widget, menu bar cup, or Control Center.</span><span data-apple-hint hidden></span></p>
   <span class="sr-only" aria-live="polite" data-announcement></span>
-</section>
+</div>
 
 <script>
   import "../playground";

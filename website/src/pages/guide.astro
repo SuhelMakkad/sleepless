@@ -1,4 +1,10 @@
 ---
+import { ArrowUpRight, ChevronDown, List, KeyRound, TriangleAlert } from "@lucide/astro";
+import banner from "../assets/guide-desk.webp";
+import BatteryExample from "../components/battery-example.astro";
+import PageBanner from "../components/page-banner.astro";
+import PixelArt from "../components/pixel-art.astro";
+import TimerExample from "../components/timer-example.astro";
 import SiteLayout from "../layouts/site-layout.astro";
 import { guidePath, pageTitle, repo } from "../project";
 
@@ -16,128 +22,280 @@ const structuredData = {
   about: { "@id": new URL("/#app", url).href },
   isPartOf: { "@id": new URL("/#website", url).href },
 };
----
-<SiteLayout {title} {description} {structuredData}>
-  <article class="guide wrap">
-    <header>
-      <h1>Keeping a MacBook awake with the lid closed</h1>
-      <p class="intro">Open Sleepless from the macOS menu bar, turn on <strong>Prevent Sleep</strong>, and wait for the cup to steam before you close the lid. For a job with an end time, choose a duration under <strong>Keep Awake For</strong>.</p>
-    </header>
 
-    <nav class="contents" aria-label="On this page">
-      <a href="#check-sleep">Check the sleep setting</a>
-      <a href="#timer-and-battery">Combine a timer and battery cutoff</a>
-      <a href="#timer-ended">Troubleshoot an expired timer</a>
-      <a href="#quit-and-restart">Quit or restart</a>
+const topics = [
+  ["check-sleep", "Keep your Mac awake"],
+  ["timers", "Set a timer"],
+  ["timer-and-battery", "Protect your battery"],
+  ["timer-ended", "Troubleshoot a timer"],
+  ["quit-and-restart", "Quit or restart"],
+];
+---
+<SiteLayout
+  {title}
+  {description}
+  {structuredData}
+  artwork={{ image: banner, alt: "An open guidebook and a steaming cup beside a lamp overlooking moonlit mountains." }}
+>
+  <PageBanner image={banner} heading="MacBook sleep guide">
+    Keep your MacBook awake with the lid closed and let it sleep when a timer ends or the battery runs low.
+  </PageBanner>
+
+  <div class="wrap guide">
+    <nav aria-label="On this page">
+      <details open class="contents">
+        <summary><List size={18} aria-hidden="true" />On this page<ChevronDown size={16} aria-hidden="true" /></summary>
+        {topics.map(([id, label], index) => (
+          <a href={`#${id}`} aria-current={index === 0 ? "location" : undefined}>{label}</a>
+        ))}
+      </details>
+      <a href="/#playground" class="playground-link">Open the playground <ArrowUpRight size={16} aria-hidden="true" /></a>
     </nav>
 
-    <section id="check-sleep">
-      <h2>How can I tell that my MacBook will stay awake?</h2>
-      <p>A steaming cup means macOS has confirmed that sleep is disabled. While the menu says “Preventing sleep…”, the change is still pending. Sleepless reads the live <code>SleepDisabled</code> value from <code>IOPMrootDomain</code>. The setting shown by <code>pmset -g</code> is the saved value and can change before macOS applies it. <a href={`${repo}/blob/main/Sources/SleeplessCore/SleepSetting.swift`}>See how Sleepless checks the live setting.</a></p>
-    </section>
+    <article>
+      <section id="check-sleep">
+        <h2>How do I know my MacBook will stay awake?</h2>
+        <p>Turn on <strong>Prevent Sleep</strong> in the Sleepless menu. A steaming cup in the menu bar confirms that your MacBook will stay awake when you close the lid. If the menu still says “Preventing sleep…”, macOS is applying the change.</p>
+        <TimerExample />
+        <details class="more">
+          <summary>How does Sleepless check the setting?<ChevronDown size={17} aria-hidden="true" /></summary>
+          <p>Sleepless reads the live <code>SleepDisabled</code> value from <code>IOPMrootDomain</code>. The saved value shown by <code>pmset -g</code> can change before macOS applies it. <a href={`${repo}/blob/main/Sources/SleeplessCore/SleepSetting.swift`}>See how the app checks for confirmation.</a></p>
+        </details>
+      </section>
 
-    <section id="timer-and-battery">
-      <h2>Which ends a session first, the timer or low battery?</h2>
-      <p>On battery power, Sleepless allows sleep when either the timer expires or the battery drops to your chosen level, whichever happens first. Both features need <strong>Don’t Ask for Password</strong> so the app can restore sleep while the lid is closed.</p>
+      <section id="timers">
+        <h2><PixelArt kind="hourglass" />How do I set a sleep timer?</h2>
+        <p>Under <strong>Keep Awake For</strong>, choose a preset or select <strong>Custom…</strong> for any duration from one minute to 24 hours. The timer starts when macOS confirms that sleep is disabled. The menu shows the end time.</p>
+        <ul>
+          <li>Choose a new duration under <strong>Reset Timer For</strong> to start over from now.</li>
+          <li>Choose <strong>Keep Awake Without a Timer</strong> to cancel the timer and keep your Mac awake.</li>
+          <li>Use <strong>Edit Timer Presets…</strong> to save up to eight durations.</li>
+        </ul>
+        <aside>
+          <KeyRound size={20} aria-hidden="true" />
+          <div>
+            <h3>Why you’ll see a password prompt</h3>
+            <p>Timers and battery cutoffs need <strong>Don’t Ask for Password</strong> to restore sleep while you’re away. You’ll be asked for administrator approval when you enable it. <a href={`${repo}#how-it-changes-the-setting`}>Review the permission.</a></p>
+          </div>
+        </aside>
+      </section>
 
-      <table>
-        <caption>Example with a one-hour timer and a 20% cutoff</caption>
-        <thead><tr><th scope="col">What happens</th><th scope="col">What Sleepless does</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">The battery drops to 20% after 35 minutes.</th><td>Allows sleep and cancels the remaining 25 minutes.</td></tr>
-          <tr><th scope="row">The hour ends with 40% battery left.</th><td>Allows sleep when the timer ends.</td></tr>
-          <tr><th scope="row">The Mac is plugged in at 20%.</th><td>Keeps the timer running. The cutoff only acts on battery power.</td></tr>
-        </tbody>
-      </table>
+      <section id="timer-and-battery">
+        <h2><PixelArt kind="battery" />Which ends a session first, the timer or low battery?</h2>
+        <p>Open <strong>Allow Sleep on Low Battery</strong> and select a cutoff. It’s off by default and only applies when your Mac is unplugged. If you’re also using a timer, your Mac can sleep when the timer ends or the battery reaches the cutoff, whichever happens first.</p>
+        <p>Try a cutoff below to see how it changes a one-hour session.</p>
+        <BatteryExample />
+        <table>
+          <caption>One-hour timer with a <span data-cutoff-value>20%</span> cutoff</caption>
+          <thead><tr><th scope="col">What happens</th><th scope="col">What Sleepless does</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">After 35 minutes, the battery has dropped to 20%.</th>
+              <td aria-live="polite" data-battery-outcome>
+                <span data-cutoff="lower" hidden>Keeps the timer running for up to 25 more minutes, unless the battery reaches <span data-cutoff-value>20%</span> first.</span>
+                <span data-cutoff="equal">Allows sleep and cancels the remaining 25 minutes.</span>
+                <span data-cutoff="higher" hidden>Already allowed sleep and canceled the timer when the battery reached <span data-cutoff-value>20%</span>.</span>
+              </td>
+            </tr>
+            <tr><th scope="row">The hour ends with 60% left.</th><td>Allows sleep when the timer ends.</td></tr>
+            <tr><th scope="row">Your Mac is plugged in at <span data-cutoff-value>20%</span>.</th><td>Keeps the timer running on external power.</td></tr>
+          </tbody>
+        </table>
+        <details class="more">
+          <summary>What if the battery is already low?<ChevronDown size={17} aria-hidden="true" /></summary>
+          <p>If you start a timer at or below the cutoff, Sleepless honors your choice. Monitoring resumes once you plug in or the battery charges three percentage points above the cutoff. Choosing a new cutoff that you’ve already reached allows sleep right away.</p>
+          <p><a href={`${repo}#low-battery`}>Read the battery documentation</a> or <a href={`${repo}/blob/main/Sources/SleeplessCore/LowBattery.swift`}>inspect the threshold logic</a>.</p>
+        </details>
+      </section>
 
-      <p>If you deliberately start a timer while the battery is already at or below the cutoff, Sleepless honors the timer. The cutoff starts watching again after you plug in or the battery charges three percentage points above your chosen level. <a href={`${repo}#low-battery`}>Battery cutoff documentation</a> · <a href={`${repo}/blob/main/Sources/SleeplessCore/LowBattery.swift`}>Battery threshold logic</a></p>
-    </section>
+      <section id="timer-ended">
+        <h2>Why is my Mac still awake after the timer ends?</h2>
+        <aside class="warning">
+          <TriangleAlert size={20} aria-hidden="true" />
+          <div>
+            <h3>“Timer ended. Sleep is still prevented.”</h3>
+            <p>Sleepless couldn’t confirm that normal sleep was restored. Turn off <strong>Prevent Sleep</strong>, approve the change if prompted, and check that the menu says “Sleeps normally.”</p>
+          </div>
+        </aside>
+        <p>If this happens again, check <strong>Don’t Ask for Password</strong>. Another administrator rule can override the permission the timer needs. <a href={`${repo}#how-it-changes-the-setting`}>Check which commands it covers.</a></p>
+      </section>
 
-    <section id="timer-ended">
-      <h2>Why is my Mac still awake after the timer ended?</h2>
-      <p>If the menu says “Timer ended. Sleep is still prevented.”, Sleepless could not confirm that macOS restored normal sleep. Turn off <strong>Prevent Sleep</strong>, approve the change if prompted, and check that the menu says “Sleeps normally.”</p>
-      <p>Automatic changes use the permission granted by <strong>Don’t Ask for Password</strong>. If another administrator rule overrides it, an unattended timer can expire while the Mac stays awake. <a href={`${repo}#how-it-changes-the-setting`}>Read which commands the permission covers.</a></p>
-    </section>
-
-    <section id="quit-and-restart">
-      <h2>Does quitting Sleepless restore normal sleep?</h2>
-      <p>Choose <strong>Allow Sleep and Quit</strong> to restore normal sleep. Choosing <strong>Quit Anyway</strong> leaves sleep prevention on, cancels the timer, and stops battery monitoring. The sleep setting belongs to macOS and persists across a restart.</p>
-      <p>If the app crashes during a timer, it has saved the deadline. At its next launch, Sleepless resumes the timer or attempts to allow sleep immediately if the deadline has passed. <a href={`${repo}#timers`}>Timer and recovery documentation</a></p>
-    </section>
-  </article>
+      <section id="quit-and-restart">
+        <h2>Does quitting Sleepless restore normal sleep?</h2>
+        <p>Choose <strong>Allow Sleep and Quit</strong> to restore normal sleep. <strong>Quit Anyway</strong> leaves your Mac awake, cancels the timer, and stops battery monitoring. The sleep setting belongs to macOS and survives a restart.</p>
+        <p>If Sleepless crashes during a timer, it remembers the deadline. At the next launch, the timer resumes. If the deadline has passed, the app tries to restore sleep immediately. <a href={`${repo}#timers`}>Read about timer recovery.</a></p>
+      </section>
+    </article>
+  </div>
 </SiteLayout>
+
+<script>
+  const values = document.querySelectorAll("[data-cutoff-value]");
+  const outcomes = document.querySelectorAll<HTMLElement>("[data-battery-outcome] [data-cutoff]");
+  document.querySelector("[data-battery-example]")!.addEventListener("cutoffchange", event => {
+    const cutoff = (event as CustomEvent<number>).detail;
+    const outcome = cutoff < 20 ? "lower" : cutoff > 20 ? "higher" : "equal";
+    values.forEach(value => value.textContent = cutoff + "%");
+    outcomes.forEach(item => item.hidden = item.dataset.cutoff !== outcome);
+  });
+
+  const contents = document.querySelector<HTMLDetailsElement>(".contents")!;
+  const links = Array.from(contents.querySelectorAll("a"));
+  const sections = links.map(link => document.getElementById(link.hash.slice(1))!);
+  const compact = window.matchMedia("(max-width: 850px)");
+  let active = 0;
+
+  function updateContents() {
+    const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+    const current = atEnd ? sections.length - 1
+      : Math.max(0, sections.findLastIndex(section => section.getBoundingClientRect().top <= 80));
+    if (active === current) return;
+    links[active].removeAttribute("aria-current");
+    links[current].setAttribute("aria-current", "location");
+    active = current;
+  }
+
+  function setLayout() {
+    contents.open = !compact.matches;
+    updateContents();
+  }
+
+  setLayout();
+  compact.addEventListener("change", setLayout);
+  window.addEventListener("scroll", updateContents, { passive: true });
+  window.addEventListener("resize", updateContents);
+</script>
 
 <style>
   .guide {
-    max-width: 740px;
-    padding-block: clamp(44px, 7vw, 90px);
+    display: grid;
+    grid-template-columns: minmax(212px, 24%) minmax(0, 740px);
+    gap: clamp(40px, 7vw, 112px);
+    padding-block: 42px clamp(70px, 9vw, 130px);
+    align-items: start;
   }
-
-  h1 {
-    max-width: 19ch;
-    font-size: clamp(40px, 5.8vw, 72px);
-    line-height: 1.03;
-    letter-spacing: -0.055em;
+  nav {
+    position: sticky;
+    top: 36px;
+    font-size: 15px;
   }
-
-  .guide p, table {
-    color: var(--body);
-    line-height: 1.65;
-  }
-  .intro {
-    margin-top: 22px;
-    font-size: clamp(17px, 2vw, 20px);
-  }
-  .guide strong, th {
+  summary, .playground-link {
+    list-style: none;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-weight: 570;
     color: var(--ink);
   }
-
-  .contents {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 24px;
-    margin-top: 26px;
+  summary::-webkit-details-marker { display: none; }
+  summary svg:last-child {
+    flex: none;
+    margin-left: auto;
+    color: var(--quiet);
+    transition: transform 250ms var(--ease-out);
   }
-  .guide a {
+  details[open] summary svg:last-child { transform: rotate(180deg); }
+  .contents summary {
+    min-height: 40px;
+    font-weight: 650;
+  }
+  .contents[open] summary { margin-bottom: 14px; }
+  .contents a {
+    display: block;
+    padding: 11px 0 11px 18px;
+    border-left: 2px solid var(--line);
+    color: var(--quiet);
+    font-weight: 500;
+  }
+  .contents a[aria-current] {
+    color: var(--lilac);
+    border-color: #be9bff;
+  }
+  .playground-link { color: var(--lilac); margin-top: 26px; }
+  article {
+    color: var(--body);
+    font-size: clamp(16px, 1.37vw, 18px);
+    line-height: 1.7;
+  }
+  article a, code { overflow-wrap: anywhere; }
+  h2, h3, article strong, th { color: var(--ink); }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: clamp(28px, 2.7vw, 38px);
+    letter-spacing: -.048em;
+  }
+  h2 :global(svg) { width: 36px; height: 36px; flex: none; }
+  h3 { font-size: 17px; font-weight: 640; letter-spacing: -.018em; }
+  p, ul { margin: 16px 0 0; }
+  ul { padding-left: 1.2em; }
+  li { padding-left: 4px; }
+  li + li { margin-top: 10px; }
+  li::marker { color: var(--lilac); }
+  article strong { font-weight: 600; }
+  article a {
     color: var(--lilac);
     text-decoration: underline;
-    text-underline-offset: 0.2em;
+    text-underline-offset: .2em;
   }
-
-  section {
-    margin-top: 36px;
-    padding-top: 26px;
+  .guide a:hover { color: white; }
+  code { color: #e9dcff; font-size: .9em; }
+  section + section {
+    margin-top: 42px;
+    padding-top: 46px;
     border-top: 1px solid var(--line);
   }
-  h2 {
-    font-size: clamp(25px, 3vw, 36px);
+  .more { font-size: 16px; }
+  .more summary { min-height: 44px; color: var(--lilac); }
+  .more p { margin-top: 8px; }
+  aside {
+    display: flex;
+    align-items: start;
+    gap: 14px;
+    padding: 18px 22px;
+    background: #a18ef410;
+    border-left: 3px solid var(--lilac);
+    border-radius: 0 14px 14px 0;
+    margin-top: 24px;
+    font-size: 16px;
+    line-height: 1.6;
   }
-  section p {
-    margin-top: 14px;
-  }
-
+  aside svg { color: var(--lilac); margin-top: 3px; flex: none; }
+  aside p { margin-top: 5px; }
+  .warning { background: #ffb2690d; border-color: #ffbf89; }
+  .warning svg { color: #ffbf89; }
   table {
     width: 100%;
-    margin-block: 22px;
-    border-collapse: collapse;
+    margin: 28px 0 18px;
+    border-spacing: 0;
+    font-size: 16px;
+    line-height: 1.52;
     text-align: left;
   }
-  caption {
-    text-align: left;
-    color: var(--ink);
-    font-weight: 650;
-    padding-bottom: 10px;
+  caption { text-align: left; font-weight: 600; color: var(--ink); padding-bottom: 14px; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  thead { background: var(--panel); }
+  thead th { font-weight: 600; }
+  thead th:first-child { border-top-left-radius: 12px; }
+  thead th:last-child { border-top-right-radius: 12px; }
+  tbody th { width: 46%; font-weight: 480; }
+  @media (max-width: 850px) {
+    .guide { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 16px; }
+    nav { position: static; }
+    .contents { padding: 8px 16px; border-radius: 14px; background: var(--panel); }
+    .contents[open] { padding-bottom: 20px; }
+    .playground-link { display: none; }
+    section + section { margin-top: 30px; padding-top: 32px; }
   }
-  th, td {
-    padding: 10px;
-    vertical-align: top;
-    border-bottom: 1px solid var(--line);
+  @media (max-width: 520px) {
+    h2 { gap: 10px; }
+    h2 :global(svg) { width: 29px; height: 29px; }
+    aside { padding: 14px; gap: 10px; }
+    table { font-size: 14px; }
+    th, td { padding: 12px 8px; }
   }
-  thead {
-    background: var(--panel);
-  }
-  tbody th {
-    width: 46%;
-    font-weight: 520;
+  @media (prefers-reduced-motion: reduce) {
+    summary svg:last-child { transition: none; }
   }
 </style>

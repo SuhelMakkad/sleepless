@@ -1,0 +1,39 @@
+---
+import { Infinity as InfinityIcon } from "@lucide/astro";
+import PixelArt from "./pixel-art.astro";
+import { defaultPresets, durationLabel } from "../timer-presets";
+import "../styles/quick-widget.css";
+
+interface Props {
+  hint?: boolean;
+}
+
+const { hint = true } = Astro.props;
+---
+<div class="quick-widget" role="group" aria-label="Interactive Sleepless preview" data-nosnippet>
+  <button type="button" class="quick-switch" role="switch" aria-checked="true" aria-label="Prevent Sleep in the preview" aria-describedby="quick-status" data-toggle>
+    <PixelArt kind="cup" />
+    <span>
+      <strong>Prevent Sleep</strong>
+      <small id="quick-status">Awake until turned off</small>
+    </span>
+    <span class="quick-track" aria-hidden="true"></span>
+  </button>
+  <div class="quick-timers" role="group" aria-label="Keep the preview Mac awake for">
+    <button type="button" aria-pressed="true" data-duration="0" aria-label="Keep awake without a timer" title="Keep awake without a timer">
+      <InfinityIcon size={21} aria-hidden="true" />
+    </button>
+    {defaultPresets.map(minutes => (
+      <button type="button" aria-pressed="false" data-duration={minutes} aria-label={durationLabel(minutes)} title={durationLabel(minutes)}>
+        {minutes < 60 ? minutes + "m" : minutes / 60 + "h"}
+      </button>
+    ))}
+  </div>
+
+  {hint && <svg class="try-it" width="148" height="84" viewBox="0 0 148 84" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" aria-hidden="true">
+    <g transform="rotate(-9 94 21)">
+      <path d="M53 10Q64 7 76 9M65 10L59 31M70 19L68 30Q73 16 79 18M82 19Q78 40 92 18C89 44 77 48 78 40Q79 37 95 30M106 19Q100 38 112 26M108 12l.5-1M120 11Q108 44 126 26M111 19l15-1M136 9l-5 15M130 30l-.3 1" />
+    </g>
+    <path d="M90 47C87 61 65 70 54 61C46 53 63 49 61 61C59 75 25 79 5 65M15 63L4 65L10 75" />
+  </svg>}
+</div>

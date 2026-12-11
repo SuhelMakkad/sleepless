@@ -1,0 +1,85 @@
+---
+const cutoffs = [10, 20, 30, 40, 50];
+---
+<div class="battery-example" data-battery-example data-nosnippet>
+  <div class="battery-readout">
+    <svg viewBox="0 0 44 24" width="48" height="28" fill="currentColor" aria-hidden="true">
+      <rect x="1" y="1" width="37" height="22" rx="5" fill="none" stroke="currentColor" stroke-width="2" />
+      <rect x="41" y="8" width="3" height="8" rx="1.5" />
+      <rect class="level" x="5" y="5" width="29" height="14" rx="1" />
+    </svg>
+    <output aria-live="polite">Cutoff at 20%</output>
+  </div>
+  <div class="choices" role="group" aria-label="Preview a battery cutoff">
+    {cutoffs.map(level => (
+      <button type="button" value={level} aria-pressed={level === 20 ? "true" : "false"}>{level}%</button>
+    ))}
+  </div>
+</div>
+
+<script>
+  const example = document.querySelector<HTMLElement>("[data-battery-example]");
+  if (example) {
+    const choices = example.querySelectorAll("button");
+    const output = example.querySelector("output")!;
+    choices.forEach(button => {
+      button.addEventListener("click", () => {
+        for (const choice of choices) choice.setAttribute("aria-pressed", String(choice === button));
+        example.style.setProperty("--charge", String(Number(button.value) / 100));
+        output.textContent = `Cutoff at ${button.value}%`;
+        example.dispatchEvent(new CustomEvent("cutoffchange", { detail: Number(button.value) }));
+      });
+    });
+  }
+</script>
+
+<style>
+  .battery-example {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 17px 20px;
+    background: var(--panel);
+    border-radius: 20px;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .battery-readout, .choices { display: flex; align-items: center; }
+  .battery-readout { gap: 13px; font-size: 17px; font-weight: 620; letter-spacing: -.02em; color: var(--ink); }
+  svg { color: #a8e8b3; }
+  .level {
+    transform-box: fill-box;
+    transform-origin: left;
+    transform: scaleX(var(--charge, .2));
+    transition: transform 250ms var(--ease-out);
+  }
+  .choices {
+    background: #090a249e;
+    padding: 4px;
+    border-radius: 14px;
+    gap: 2px;
+  }
+  button {
+    flex: 1;
+    white-space: nowrap;
+    background: transparent;
+    padding: 0 clamp(8px, 1vw, 14px);
+    border-radius: 10px;
+    font-size: 14px;
+    color: #dedbee;
+    font-weight: 580;
+    min-height: 36px;
+  }
+  button:hover { background: #ffffff16; }
+  button[aria-pressed="true"] { background: #c7f1d2; color: #123a2f; }
+  @media (max-width: 630px) {
+    .battery-example { padding: 16px; }
+    .choices { width: 100%; }
+    button { padding-inline: 2px; min-height: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .level { transition: none; }
+  }
+</style>
