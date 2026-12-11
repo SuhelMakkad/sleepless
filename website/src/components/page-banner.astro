@@ -4,22 +4,66 @@ import { getImage } from "astro:assets";
 interface Props {
   heading: string;
   image: ImageMetadata;
+  scene: "desk" | "lighthouse";
   id?: string;
 }
 
-const { heading, image, id } = Astro.props;
+const { heading, image, scene, id } = Astro.props;
 const { srcSet } = await getImage({ src: image, widths: [640, 960, 1280], quality: 90 });
+
+// Match the stars already painted in each illustration, in source image pixels.
+const stars = scene === "desk"
+  ? [[1413, 96], [1625, 111], [1313, 69], [1873, 47]]
+  : [[1245, 175], [1673, 220], [1431, 220], [1787, 201], [1533, 126]];
 ---
 <header class="page-banner">
-  <img
-    src={image.src}
-    srcset={`${srcSet.attribute}, ${image.src} ${image.width}w`}
-    sizes="(max-width: 630px) clamp(450px, 143vw, 700px), (max-width: 850px) 80vw, min(78vw, 1000px)"
-    width={image.width}
-    height={image.height}
-    alt=""
-    fetchpriority="high"
-  />
+  <div class="scene" aria-hidden="true" style={{ aspectRatio: `${image.width} / ${image.height}` }}>
+    <img
+      src={image.src}
+      srcset={`${srcSet.attribute}, ${image.src} ${image.width}w`}
+      sizes="(max-width: 630px) clamp(450px, 143vw, 700px), (max-width: 850px) 80vw, min(78vw, 1000px)"
+      width={image.width}
+      height={image.height}
+      alt=""
+      fetchpriority="high"
+    />
+    <svg viewBox={`0 0 ${image.width} ${image.height}`} fill="#fff1cf">
+      {stars.map(([x, y], index) => (
+        <path
+          class="glint"
+          transform={`translate(${x} ${y})`}
+          style={{ animationDelay: `-${index * 1100}ms` }}
+          d="M-2-11h4v9h9v4H2v9h-4V2h-9v-4h9z"
+          shape-rendering="crispEdges"
+        />
+      ))}
+      {scene === "desk" ? (
+        <g fill="none" stroke="#ffd4b2" stroke-width="9" stroke-linecap="round" stroke-dasharray="40 110">
+          <path class="steam" pathLength="100" d="M1600 516C1579 489 1625 485 1596 455S1606 421 1603 400Q1603 390 1592 376" />
+          <path class="steam" pathLength="100" d="M1627 516C1609 483 1665 474 1637 443S1637 405 1645 387C1651 371 1632 365 1632 350" />
+        </g>
+      ) : (
+        <g>
+          <defs>
+            <linearGradient id="light-beam">
+              <stop stop-color="#ffad70" stop-opacity="0" />
+              <stop offset="1" stop-color="#ffe8ac" />
+            </linearGradient>
+            <radialGradient id="lantern">
+              <stop stop-color="#fffbd6" />
+              <stop offset="1" stop-color="#ffb05a" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <g class="beacon">
+            <path d="M1490 276L840 238V361L1490 305Z" fill="url(#light-beam)" />
+            <circle cx="1530" cy="285" r="122" fill="url(#lantern)" />
+          </g>
+          <path class="ripple" d="M1394 690h65v5h-65zM1436 712h48v5h-48zM1378 726h52v5h-52z" />
+          <path class="ripple" d="M1440 700h36v5h-36zM1396 718h62v5h-62zM1420 737h44v5h-44z" />
+        </g>
+      )}
+    </svg>
+  </div>
   <div class="wrap">
     <h1 {id}>{heading}</h1>
     <p><slot /></p>
@@ -34,8 +78,9 @@ const { srcSet } = await getImage({ src: image, widths: [640, 960, 1280], qualit
     background: linear-gradient(#0c0d29, #15143a 70%, var(--night));
     padding: clamp(146px, 12vw, 180px) 0 clamp(80px, 7vw, 110px);
   }
-  img {
+  .scene {
     position: absolute;
+    pointer-events: none;
     z-index: -1;
     right: 0;
     bottom: 0;
@@ -45,6 +90,39 @@ const { srcSet } = await getImage({ src: image, widths: [640, 960, 1280], qualit
       linear-gradient(to right, transparent, #0003 22%, black 60%),
       linear-gradient(transparent, black 16%, black 81%, transparent);
     mask-composite: intersect;
+  }
+  .scene img, .scene svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .scene svg { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .scene svg { display: block; }
+    .glint { animation: sky-glint 5.6s ease-in-out infinite; }
+    .steam { animation: cup-steam 4.2s linear infinite; }
+    .steam + .steam { animation-delay: -2.1s; }
+    .beacon { animation: lighthouse-beam 7s ease-in-out infinite; }
+    .ripple { animation: sea-glimmer 3.8s ease-in-out infinite; }
+    .ripple + .ripple { animation-delay: -1.9s; }
+  }
+  @keyframes sky-glint {
+    0%, 46%, 100% { opacity: 0; }
+    22% { opacity: .95; }
+  }
+  @keyframes cup-steam {
+    0% { opacity: 0; stroke-dashoffset: 40; }
+    35%, 55% { opacity: .42; }
+    100% { opacity: 0; stroke-dashoffset: -100; }
+  }
+  @keyframes lighthouse-beam {
+    0%, 65%, 100% { opacity: 0; }
+    30% { opacity: .48; }
+  }
+  @keyframes sea-glimmer {
+    0%, 100% { opacity: 0; }
+    50% { opacity: .85; transform: translateX(14px); }
   }
   h1 {
     font-size: clamp(48px, 5.45vw, 82px);
@@ -65,7 +143,7 @@ const { srcSet } = await getImage({ src: image, widths: [640, 960, 1280], qualit
   @media (max-width: 850px) {
     .page-banner { padding: 120px 0 86px; }
     h1 { font-size: clamp(36px, 5.6vw, 48px); }
-    img {
+    .scene {
       height: min(100% - 58px, 32vw);
       mask-image:
         linear-gradient(to right, transparent 23%, #0003 46%, black 62%),
@@ -76,7 +154,7 @@ const { srcSet } = await getImage({ src: image, widths: [640, 960, 1280], qualit
     .page-banner { padding: 106px 0 clamp(168px, 54vw, 268px); }
     h1 { font-size: clamp(36px, 9vw, 48px); }
     p { max-width: 40ch; margin-top: 12px; font-size: 16px; }
-    img {
+    .scene {
       height: clamp(180px, 57vw, 280px);
       mask-image: linear-gradient(transparent, black 19%, black 82%, transparent);
     }

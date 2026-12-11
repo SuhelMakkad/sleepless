@@ -17,10 +17,14 @@ const stars = [
     <i
       class:list={{
         glint: size > 3,
+        twinkle: size > 2,
         edge: x < 8 || x > 93,
         inner: x > 18 && x < 82 && y > 18,
       }}
-      style={{ left: x + "%", top: y + "%", width: size + "px" }}
+      style={{
+        left: x + "%", top: y + "%", width: size + "px",
+        "--twinkle-delay": size > 2 ? `-${(x + y) * 50}ms` : undefined,
+      }}
     ></i>
   ))}
   <svg class="crescent" viewBox="0 0 17 17" shape-rendering="crispEdges" fill="#ffdfc6">
@@ -93,6 +97,29 @@ const stars = [
     top: 30%;
     color: #ffe7cc;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .twinkle {
+      animation: twinkle 6.4s ease-in-out var(--twinkle-delay) infinite;
+    }
+    .glint {
+      animation-duration: 5.2s;
+    }
+    .meteor {
+      animation: shooting-star 14s linear .7s infinite backwards;
+    }
+    :global(.hero:has([role=switch][aria-checked=false])) .night-sky :is(.twinkle, .meteor) {
+      animation-play-state: paused;
+    }
+  }
+  @keyframes twinkle {
+    35% { opacity: .25; }
+    58% { opacity: 1; }
+  }
+  @keyframes shooting-star {
+    0% { opacity: 0; transform: translate(110%, -84%); }
+    3%, 6% { opacity: .9; }
+    11%, 100% { opacity: 0; transform: translate(-65%, 50%); }
+  }
   :global(.hero:has([role=switch][aria-checked=false])) .night-sky img {
     filter: brightness(.54) saturate(.7) hue-rotate(-16deg);
   }
@@ -136,6 +163,13 @@ const stars = [
       top: 13%;
       left: 83%;
       width: 13%;
+    }
+  }
+  @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+    .meteor {
+      /* Keep the entire flight between the navigation and the two-line title. */
+      top: calc(var(--scene-height) * .15 - 36px);
+      width: min(13%, 64px);
     }
   }
   @media (prefers-reduced-motion: reduce) {
