@@ -1,0 +1,73 @@
+---
+import QuickWidget from "./quick-widget.astro";
+---
+<figure class="timer-example" data-timer-example>
+  <QuickWidget hint={false} />
+  <figcaption>
+    <strong>Try the switch or set a timer</strong>
+    <span aria-live="polite" data-nosnippet>The steaming cup means the preview Mac will stay awake with its lid closed.</span>
+  </figcaption>
+</figure>
+
+<script>
+  import { connectQuickWidget, timeFormat } from "../quick-widget";
+
+  const example = document.querySelector<HTMLElement>("[data-timer-example]");
+  if (example) {
+    const caption = example.querySelector("figcaption span")!;
+    const initial = caption.textContent;
+    let awake = true;
+    let timer: number | undefined;
+
+    function update(enabled: boolean, minutes = 0) {
+      window.clearTimeout(timer);
+      awake = enabled;
+      const until = minutes ? Date.now() + minutes * 60_000 : 0;
+      render(awake, minutes, until);
+
+      if (minutes) {
+        caption.textContent = `The preview Mac can sleep again at ${timeFormat.format(until)}. Select ∞ to cancel the timer and keep it awake.`;
+        timer = window.setTimeout(() => update(false), minutes * 60_000);
+      } else {
+        caption.textContent = enabled ? initial : "The steam is gone. Closing the lid now lets the preview Mac sleep normally.";
+      }
+    }
+
+    const render = connectQuickWidget(example, {
+      toggle: () => update(!awake),
+      chooseDuration: minutes => update(true, minutes),
+    });
+  }
+</script>
+
+<style>
+  .timer-example {
+    margin: 26px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 26px;
+  }
+  .timer-example :global(.quick-widget) {
+    flex: 1 1 340px;
+    min-width: 0;
+    max-width: 384px;
+    color: var(--ink);
+    line-height: normal;
+    background: linear-gradient(130deg, #38335f, #211f46);
+    border-color: #a29aca6e;
+    box-shadow: inset 0 1px 1px #fff2, 0 12px 32px #06041c52;
+  }
+  figcaption {
+    flex: 1 1 190px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--body);
+  }
+  figcaption strong {
+    display: block;
+    color: var(--ink);
+    margin-bottom: 6px;
+    font-weight: 620;
+  }
+</style>

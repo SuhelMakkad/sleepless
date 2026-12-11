@@ -1,0 +1,144 @@
+---
+import lake from "../assets/night-lake.webp";
+
+// Keep the small, bright stars clear of the headline.
+const stars = [
+  [3, 23, 2], [6, 24, 3], [9, 29, 2], [12, 22, 10], [16, 13, 2],
+  [24, 12, 3], [25, 40, 2], [31, 15, 2], [28, 34, 7], [37, 10, 2],
+  [42, 14, 3], [50, 11, 2], [58, 15, 2], [64, 10, 2], [70, 13, 9],
+  [75, 34, 3], [79, 11, 2], [88, 18, 3], [90, 29, 2], [95, 18, 8],
+  [98, 7, 2], [96, 38, 3], [79, 43, 2], [68, 40, 2], [85, 27, 2],
+  [3, 41, 3], [24, 30, 2], [18, 14, 2], [33, 44, 2], [4, 11, 2],
+];
+---
+<div class="night-sky" aria-hidden="true">
+  <img src={lake.src} width={lake.width} height={lake.height} fetchpriority="high" alt="" />
+  {stars.map(([x, y, size]) => (
+    <i
+      class:list={{
+        glint: size > 3,
+        edge: x < 8 || x > 93,
+        inner: x > 18 && x < 82 && y > 18,
+      }}
+      style={{ left: x + "%", top: y + "%", width: size + "px" }}
+    ></i>
+  ))}
+  <svg class="crescent" viewBox="0 0 17 17" shape-rendering="crispEdges" fill="#ffdfc6">
+    <path d="M11 1h2v2h2v2h1v6h-1v2h-2v2h-2v1H5v-1H3v-2H1v-2h2v1h6v-1h2V9h1V3h-1z"/>
+  </svg>
+  <svg class="meteor" viewBox="0 0 96 42" fill="currentColor" shape-rendering="crispEdges">
+    <path opacity=".16" d="M70 8h6v2h-6zm6-2h6v2h-6zm6-2h6v2h-6zm6-2h6v2h-6z" />
+    <path opacity=".35" d="M70 10h-6v2h-6v2h-6v2h-6v2h6v-2h6v-2h6v-2h6z" />
+    <path opacity=".62" d="M46 18h-6v2h-6v2h-6v2h-6v2h6v-2h6v-2h6v-2h6z" />
+    <path d="M22 26h-6v2h-4v-4H9v6H3v3h6v6h3v-6h6v-3h-2v-2h6z" />
+  </svg>
+</div>
+
+<style>
+  .night-sky {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(#0c0d29, #191944 45%);
+  }
+  .night-sky img {
+    position: absolute;
+    width: 100%;
+    height: 88%;
+    inset: auto 0 0;
+    mask-image:
+      linear-gradient(transparent, #000 17%),
+      radial-gradient(ellipse 30% 31% at 50% 14%, transparent 65%, #000);
+    mask-composite: intersect;
+    transition: filter 650ms ease-in-out;
+  }
+  .night-sky::before, .night-sky::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .night-sky::before {
+    z-index: 1;
+    background:
+      radial-gradient(ellipse 42% 40% at 50% 36%, #121134c4, transparent),
+      linear-gradient(transparent 84%, var(--night));
+  }
+  .night-sky::after {
+    background: #07082e;
+    opacity: 0;
+    transition: opacity 650ms ease-in-out;
+  }
+  .night-sky i {
+    position: absolute;
+    z-index: 1;
+    aspect-ratio: 1;
+    background: #ffebd0;
+    opacity: .65;
+  }
+  .night-sky i:nth-child(3n) {
+    opacity: .4;
+  }
+  .night-sky .glint {
+    clip-path: polygon(40% 0,60% 0,60% 40%,100% 40%,100% 60%,60% 60%,60% 100%,40% 100%,40% 60%,0 60%,0 40%,40% 40%);
+    opacity: .95;
+  }
+  .crescent {
+    display: none;
+  }
+  .meteor {
+    position: absolute;
+    width: clamp(56px, 7vw, 115px);
+    left: 80%;
+    top: 30%;
+    color: #ffe7cc;
+  }
+  :global(.hero:has([role=switch][aria-checked=false])) .night-sky img {
+    filter: brightness(.54) saturate(.7) hue-rotate(-16deg);
+  }
+  :global(.hero:has([role=switch][aria-checked=false])) .night-sky::after {
+    opacity: .22;
+  }
+  @media (max-width: 1000px) {
+    .night-sky img {
+      width: max(100%, 870px);
+      height: min(84%, 76vw + 140px);
+      left: min(0px, (100% - 870px) * .23);
+    }
+  }
+  @media (min-width: 701px) and (max-width: 1130px) {
+    .night-sky .inner {
+      display: none;
+    }
+    .meteor { left: 85%; }
+  }
+  @media (max-width: 700px) {
+    .night-sky img {
+      mask-image: linear-gradient(transparent 25%, #000 41%);
+      height: 62%;
+      width: 780px;
+      left: calc(17% - 151px);
+    }
+    .night-sky::before {
+      background: linear-gradient(transparent 84%, var(--night));
+    }
+    .night-sky i:not(.edge) {
+      display: none;
+    }
+    .crescent {
+      display: block;
+      position: absolute;
+      top: 14%;
+      left: 7%;
+      width: clamp(22px, 6vw, 32px);
+    }
+    .meteor {
+      top: 13%;
+      left: 83%;
+      width: 13%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .night-sky img, .night-sky::after { transition: none; }
+  }
+</style>

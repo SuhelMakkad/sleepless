@@ -1,11 +1,14 @@
 ---
-import { ArrowDown, ArrowUpRight } from "@lucide/astro";
+import { ChevronDown, ArrowUpRight, Plus } from "@lucide/astro";
 
 import AppleIcon from "../components/apple-icon.astro";
+import NightSky from "../components/night-sky.astro";
 import PixelArt from "../components/pixel-art.astro";
 import Playground from "../components/playground.astro";
+import QuickWidget from "../components/quick-widget.astro";
 import SiteLayout from "../layouts/site-layout.astro";
 import { author, guidePath, pageTitle, repo } from "../project";
+import "../styles/home.css";
 
 const canonical = new URL("/", Astro.site);
 const downloadUrl = `${import.meta.env.BASE_URL}downloads/sleepless.dmg`;
@@ -41,66 +44,79 @@ const structuredData = {
 };
 
 const features = [
-  { art: "cup", title: "Can I close the lid during a download?", detail: "Yes. Click the Sleepless cup in the menu bar and turn on Prevent Sleep. Once the cup steams, you can close the lid and your MacBook will stay awake." },
-  { art: "hourglass", title: "Can I set a sleep timer?", detail: "Under Keep Awake For, choose a preset or set a timer from 1 minute to 24 hours. When the timer ends, Sleepless lets your Mac sleep again." },
-  { art: "battery", title: "What if the battery runs low?", detail: "Allow Sleep on Low Battery is off by default. Choose 10%, 20%, 30%, 40%, or 50% to let your unplugged Mac sleep when its battery drops to that level." },
+  { art: "cup", title: "Can I close the lid during a download?", detail: "Yes. Turn on Prevent Sleep in the menu bar. Once the cup steams, you can close the lid while downloads, builds, and backups finish." },
+  { art: "hourglass", title: "Can I set a sleep timer on my MacBook?", detail: "Yes. Under Keep Awake For, choose a preset or set a timer from 1 minute to 24 hours. When it ends, your Mac can sleep again." },
+  { art: "battery", title: "What happens if the battery runs low?", detail: "Allow Sleep on Low Battery is off by default. Choose 10%, 20%, 30%, 40%, or 50% to let your unplugged Mac sleep at that level." },
 ] as const;
 ---
 <SiteLayout {title} {description} {structuredData}>
   <section id="app" class="hero" aria-labelledby="hero-title">
-    <div class="wrap hero-inner">
-      <div class="hero-copy">
-        <h1 id="hero-title">Lid closed. <span>Mac awake.</span></h1>
-        <p class="hero-intro">Sleepless is a macOS menu bar app that keeps your MacBook awake with the lid closed, so downloads, builds, and backups can finish.</p>
-
-        <a class="primary-action" href={downloadUrl} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
-        <p class="compatibility">macOS 14 or later · Apple silicon and Intel</p>
-      </div>
-      <Playground />
+    <NightSky />
+    <div class="hero-copy">
+      <h1 id="hero-title">Lid closed. <span>Mac awake.</span></h1>
+      <p class="hero-intro">Sleepless is a macOS menu bar app that keeps your MacBook awake with the lid closed.</p>
+      <a class="primary-action" href={downloadUrl} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
+      <p class="compatibility">macOS 14 or later <span aria-hidden="true">·</span> Apple silicon and Intel</p>
     </div>
+    <QuickWidget />
+    <a class="explore" href="#features" aria-label="Explore Sleepless features"><ChevronDown size={26} aria-hidden="true" /></a>
   </section>
 
-  <section id="features" class="features">
-    <div class="wrap">
-      <h2>When should your Mac sleep?</h2>
-      <div class="feature-grid">
-        {features.map(({ art, title, detail }) => (
-          <article class={`feature feature-${art}`}>
-            <div class="feature-art"><PixelArt kind={art} /></div>
-            <h3>{title}</h3><p>{detail}</p>
-          </article>
-        ))}
+  <section id="features" class="wrap features" aria-label="Features">
+    {features.map(({ art, title, detail }) => (
+      <article>
+        <PixelArt kind={art} />
+        <h2>{title}</h2>
+        <p>{detail}</p>
+      </article>
+    ))}
+  </section>
+
+  <section id="playground" class="wrap playground" aria-labelledby="playground-title" data-awake="true">
+    <div class="playground-copy">
+      <h2 id="playground-title">Try Sleepless</h2>
+      <p>Explore the controls on this virtual Mac. Changes here only affect the preview.</p>
+      <div class="demo-options" role="group" aria-label="Preview controls">
+        <button type="button" data-preview="menu" aria-pressed="false">Menu bar</button>
+        <button type="button" data-preview="widget" aria-pressed="true">Widget</button>
+        <button type="button" data-preview="controls" aria-pressed="false">Control Center</button>
       </div>
-      <a class="text-link" href={guidePath}>Read the MacBook sleep guide <ArrowUpRight size={15} aria-hidden="true" /></a>
+      <p class="widget-note">The desktop widget and Control Center require the <a href={`${repo}#widget-and-control-center`}>optional macOS 27 build</a>.</p>
     </div>
+    <Playground />
   </section>
 
   <section id="install" class="install">
     <div class="wrap install-grid">
       <div>
         <h2>Install Sleepless</h2>
+        <ol class="install-steps">
+          <li>Open <strong>sleepless.dmg</strong>.</li>
+          <li>Drag <strong>Sleepless</strong> into <strong>Applications</strong>.</li>
+          <li>Open the app and look for the cup in your menu bar.</li>
+        </ol>
         <a class="primary-action" href={downloadUrl} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
       </div>
-      <div>
-        <ol class="install-steps">
-          <li>Open the downloaded <strong>sleepless.dmg</strong>.</li>
-          <li>Drag <strong>Sleepless</strong> onto the <strong>Applications</strong> folder in the disk image.</li>
-          <li>Open <strong>Sleepless</strong> from Applications. Look for the cup in your menu bar.</li>
-        </ol>
-        <a class="text-link" href={`${repo}#widget-and-control-center`}>Build the optional widget and Control Center control <ArrowUpRight size={15} /></a>
+      <div class="questions">
+        <h2>Common questions</h2>
+        <details>
+          <summary>Why can’t macOS verify Sleepless?<Plus size={18} aria-hidden="true" /></summary>
+          <p>The bundled menu bar build is ad hoc signed and hasn’t been notarized by Apple. If you see a warning on first launch, <a href="https://support.apple.com/en-us/102445">read Apple’s guidance on opening downloaded apps</a>.</p>
+        </details>
+        <details>
+          <summary>Why does Sleepless ask for my password?<Plus size={18} aria-hidden="true" /></summary>
+          <p>Changing your Mac’s sleep setting needs administrator approval. Timers and the battery cutoff use <strong>Don’t Ask for Password</strong> so Sleepless can restore sleep while you’re away. <a href={`${repo}#how-it-changes-the-setting`}>Read how this permission works.</a></p>
+        </details>
+        <details>
+          <summary>How do I restore normal sleep?<Plus size={18} aria-hidden="true" /></summary>
+          <p>Turn off <strong>Prevent Sleep</strong> in the menu bar, or choose <strong>Allow Sleep and Quit</strong>. If you keep your Mac awake when you quit, macOS remembers that setting even after a restart.</p>
+        </details>
+        <details>
+          <summary>Does the download include the widget?<Plus size={18} aria-hidden="true" /></summary>
+          <p>The download includes the menu bar app for macOS 14 and later. To add the desktop widget and Control Center control on macOS 27 or later, <a href={`${repo}#widget-and-control-center`}>follow the widget build instructions</a>.</p>
+        </details>
+        <a class="text-link" href={guidePath}>Read the MacBook sleep guide <ArrowUpRight size={16} aria-hidden="true" /></a>
       </div>
     </div>
-    <details class="wrap permissions">
-      <summary>Why does macOS say it can’t verify Sleepless?<ArrowDown size={16} /></summary>
-      <p>The bundled menu bar build is ad hoc signed and hasn’t been notarized by Apple. If you see a warning on first launch, <a href="https://support.apple.com/en-us/102445">read Apple’s guidance on opening downloaded apps</a>.</p>
-    </details>
-    <details class="wrap permissions">
-      <summary>Why does Sleepless ask for my password?<ArrowDown size={16} /></summary>
-      <p>Changing the Mac’s sleep setting needs administrator approval. For timers and the battery cutoff, turn on <strong>Don’t Ask for Password</strong> in the menu. This lets Sleepless change that setting while you’re away. <a href={`${repo}#how-it-changes-the-setting`}>Read about the permission on GitHub.</a></p>
-    </details>
-    <details class="wrap permissions">
-      <summary>How do I let my Mac sleep normally again?<ArrowDown size={16} /></summary>
-      <p>Turn off <strong>Prevent Sleep</strong> in the menu bar, or choose <strong>Allow Sleep and Quit</strong> when quitting Sleepless. If you choose to keep your Mac awake when you quit, macOS remembers that setting even after a restart.</p>
-    </details>
   </section>
 </SiteLayout>

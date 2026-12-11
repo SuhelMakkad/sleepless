@@ -1,0 +1,84 @@
+---
+import { getImage } from "astro:assets";
+
+interface Props {
+  heading: string;
+  image: ImageMetadata;
+  id?: string;
+}
+
+const { heading, image, id } = Astro.props;
+const { srcSet } = await getImage({ src: image, widths: [640, 960, 1280], quality: 90 });
+---
+<header class="page-banner">
+  <img
+    src={image.src}
+    srcset={`${srcSet.attribute}, ${image.src} ${image.width}w`}
+    sizes="(max-width: 630px) clamp(450px, 143vw, 700px), (max-width: 850px) 80vw, min(78vw, 1000px)"
+    width={image.width}
+    height={image.height}
+    alt=""
+    fetchpriority="high"
+  />
+  <div class="wrap">
+    <h1 {id}>{heading}</h1>
+    <p><slot /></p>
+  </div>
+</header>
+
+<style>
+  .page-banner {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: linear-gradient(#0c0d29, #15143a 70%, var(--night));
+    padding: clamp(146px, 12vw, 180px) 0 clamp(80px, 7vw, 110px);
+  }
+  img {
+    position: absolute;
+    z-index: -1;
+    right: 0;
+    bottom: 0;
+    height: min(100% - 58px, 31vw);
+    width: auto;
+    mask-image:
+      linear-gradient(to right, transparent, #0003 22%, black 60%),
+      linear-gradient(transparent, black 16%, black 81%, transparent);
+    mask-composite: intersect;
+  }
+  h1 {
+    font-size: clamp(48px, 5.45vw, 82px);
+    line-height: 1.04;
+    font-weight: 650;
+    letter-spacing: -.062em;
+    color: #fffaf6;
+  }
+  p {
+    margin-top: 18px;
+    max-width: min(53ch, 55%);
+    font-size: clamp(17px, 1.5vw, 20px);
+    letter-spacing: -.014em;
+    line-height: 1.52;
+    color: #e1def6;
+    text-wrap: pretty;
+  }
+  @media (max-width: 850px) {
+    .page-banner { padding: 120px 0 86px; }
+    h1 { font-size: clamp(36px, 5.6vw, 48px); }
+    img {
+      height: min(100% - 58px, 32vw);
+      mask-image:
+        linear-gradient(to right, transparent 23%, #0003 46%, black 62%),
+        linear-gradient(transparent, black 16%, black 81%, transparent);
+    }
+  }
+  @media (max-width: 630px) {
+    .page-banner { padding: 106px 0 clamp(168px, 54vw, 268px); }
+    h1 { font-size: clamp(36px, 9vw, 48px); }
+    p { max-width: 40ch; margin-top: 12px; font-size: 16px; }
+    img {
+      height: clamp(180px, 57vw, 280px);
+      mask-image: linear-gradient(transparent, black 19%, black 82%, transparent);
+    }
+  }
+</style>

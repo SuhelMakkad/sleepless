@@ -1,5 +1,12 @@
 ---
-import { Content } from "../../../CHANGELOG.md";
+import { ArrowUpRight, Link2 } from "@lucide/astro";
+import { compiledContent } from "../../../CHANGELOG.md";
+import { entryStyle, readChangelog } from "../changelog";
+import banner from "../assets/changelog-lighthouse.webp";
+import BatteryExample from "../components/battery-example.astro";
+import PageBanner from "../components/page-banner.astro";
+import PixelArt from "../components/pixel-art.astro";
+import TimerExample from "../components/timer-example.astro";
 import SiteLayout from "../layouts/site-layout.astro";
 import { changelogPath, pageTitle } from "../project";
 
@@ -16,56 +23,193 @@ const structuredData = {
   about: { "@id": new URL("/#app", url).href },
   isPartOf: { "@id": new URL("/#website", url).href },
 };
+
+const { releases, introduction } = readChangelog(await compiledContent());
 ---
-<SiteLayout {title} {description} {structuredData}>
-  <article class="changelog wrap">
-    <Content />
+<SiteLayout
+  {title}
+  {description}
+  {structuredData}
+  artwork={{ image: banner, alt: "A lighthouse shining across a violet sea at dusk." }}
+>
+  <PageBanner image={banner} heading="Changelog" id="changelog">
+    Follow what’s new in Sleepless and try the latest features.
+  </PageBanner>
+
+  <article class="wrap changelog">
+    {introduction && <div class="notes" set:html={introduction} />}
+    {releases.map(({ id, date, entries }) => (
+      <section class="release" id={id}>
+        <h2><a href={`#${id}`} set:html={date} /></h2>
+        {entries.map(entry => {
+          const { art, label } = entryStyle(entry.id);
+          return (
+            <div class="entry" id={entry.id || undefined}>
+              <div class="milestone" aria-hidden="true">
+                {art ? <PixelArt kind={art} /> : <span class="spark" />}
+              </div>
+              <div class="change">
+                <header>
+                  {entry.title && (
+                    <h3>
+                      <a href={`#${entry.id}`}><Fragment set:html={entry.title} /><Link2 size={17} aria-hidden="true" /></a>
+                    </h3>
+                  )}
+                  <span class="category" data-label={label}>{label}</span>
+                </header>
+                <div class="notes" set:html={entry.html} />
+                {art === "battery" && <BatteryExample />}
+                {art === "hourglass" && <TimerExample />}
+                {art === "cup" && <a class="try" href="/#playground">Explore all three controls <ArrowUpRight size={16} aria-hidden="true" /></a>}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+    ))}
   </article>
 </SiteLayout>
 
 <style>
   .changelog {
-    max-width: 740px;
-    padding-block: clamp(44px, 7vw, 90px);
+    --date: clamp(150px, 15vw, 195px);
+    --marker: 64px;
+    --gap: clamp(20px, 3vw, 48px);
+    padding-block: 40px clamp(70px, 8vw, 120px);
+  }
+  .release {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--date) minmax(0, 1fr);
+    gap: 42px var(--gap);
+  }
+  .release:not(:last-child) { padding-bottom: 68px; }
+  .release::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--date) + var(--gap) + var(--marker) / 2);
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #a3a0de47;
+  }
+  .release:last-child::before {
+    background: linear-gradient(#a3a0de47, transparent 88%);
+  }
+  h2 {
+    font-weight: 540;
+    font-size: clamp(15px, 1.3vw, 18px);
+    letter-spacing: -.015em;
+    line-height: 1.4;
+    padding-top: 10px;
     color: var(--body);
-    line-height: 1.65;
   }
-
-  .changelog :global(h1) {
-    color: var(--ink);
-    font-size: clamp(40px, 5.8vw, 72px);
-    line-height: 1.03;
-    letter-spacing: -0.055em;
+  .entry {
+    display: grid;
+    grid-column: 2;
+    grid-template-columns: var(--marker) minmax(0, 740px);
+    gap: var(--gap);
+    align-items: start;
+    scroll-margin-top: 34px;
   }
-
-  .changelog :global(h2) {
-    margin-top: 2.5rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--line);
-    color: var(--lilac);
-    font-size: 1rem;
-    letter-spacing: normal;
+  .milestone {
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    height: var(--marker);
+    margin-top: -10px;
+    background: var(--night);
   }
-
-  .changelog :global(h3) {
-    margin-top: 0.5rem;
-    color: var(--ink);
-    font-size: clamp(24px, 3vw, 32px);
+  .milestone :global(svg) {
+    width: 65%;
+    height: 65%;
+  }
+  .spark {
+    background: var(--lilac);
+    width: 22px;
+    height: 22px;
+    clip-path: polygon(40% 0,60% 0,60% 40%,100% 40%,100% 60%,60% 60%,60% 100%,40% 100%,40% 60%,0 60%,0 40%,40% 40%);
+  }
+  .change header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    min-height: 44px;
+  }
+  h3 {
+    font-size: clamp(26px, 2.5vw, 36px);
     line-height: 1.2;
-    letter-spacing: -0.04em;
+    font-weight: 620;
+    letter-spacing: -.044em;
   }
-
-  .changelog :global(p) {
-    margin-top: 0.8rem;
+  h3 a { position: relative; }
+  h3 svg {
+    position: absolute;
+    left: -22px;
+    top: .4em;
+    opacity: 0;
   }
-
-  .changelog :global(strong) {
-    color: var(--ink);
+  h3 a:hover svg, h3 a:focus-visible svg { opacity: 1; }
+  .category {
+    padding: 4px 10px;
+    border-radius: 18px;
+    font-size: 13px;
+    font-weight: 580;
+    background: #c0c0ff15;
+    color: var(--body);
   }
-
-  .changelog :global(a) {
+  [data-label="Feature"] { background: #7ae1b218; color: #a4ebc8; }
+  [data-label="Improvement"] { background: #c594ff1c; color: #d5baff; }
+  [data-label="Fix"] { background: #ffbb781a; color: #ffcb97; }
+  .notes {
+    font-size: clamp(16px, 1.37vw, 18px);
+    line-height: 1.68;
+    color: var(--body);
+    overflow-wrap: anywhere;
+  }
+  .notes :global(p) { margin-top: 14px; text-wrap: pretty; }
+  .notes :global(a[href*="/pull/"]) { display: inline-block; max-width: 100%; }
+  .notes :global(img) { max-width: 100%; height: auto; }
+  .notes :global(pre) { overflow-x: auto; }
+  .notes :global(strong) { color: var(--ink); font-weight: 600; }
+  .notes :global(a) {
     color: var(--lilac);
     text-decoration: underline;
-    text-underline-offset: 0.2em;
+    text-underline-offset: .2em;
+  }
+  .notes :global(a:hover), h2 a:hover, .try:hover { color: white; }
+  .try {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 20px;
+    font-size: 16px;
+    color: var(--lilac);
+    font-weight: 560;
+  }
+  .change :global(.timer-example) { margin-bottom: 0; }
+  @media (max-width: 850px) {
+    .changelog { --marker: 44px; --gap: 20px; padding-top: 24px; }
+    .release { grid-template-columns: var(--marker) minmax(0, 1fr); row-gap: 14px; }
+    .release::before { left: calc(var(--marker) / 2); }
+    .release:not(:last-child) { padding-bottom: 48px; }
+    h2 { grid-column: 2; padding: 0; }
+    .entry { grid-column: 1 / -1; }
+    .milestone { margin-top: 0; }
+  }
+  @media (max-width: 630px) {
+    .changelog { --gap: 12px; --marker: 34px; }
+    .release { display: block; }
+    .entry { display: block; position: relative; margin-top: 8px; }
+    .milestone { position: absolute; top: 0; left: 0; width: var(--marker); }
+    .milestone :global(svg) { width: 85%; height: 85%; }
+    h2, .change header { padding-left: calc(var(--marker) + var(--gap)); }
+    .change header { min-height: var(--marker); gap: 6px 10px; }
+    .release::before, h3 svg { display: none; }
+    h3 { font-size: 24px; }
+    .category { font-size: 12px; }
+    .notes :global(p) { margin-top: 10px; }
+    .entry + .entry { margin-top: 32px; }
   }
 </style>
