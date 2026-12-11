@@ -1,0 +1,140 @@
+.battery-slot {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: var(--bar-height);
+}
+.system-bar:has(.battery-trigger[aria-expanded="true"]) {
+  z-index: 2;
+}
+.battery-trigger[aria-expanded="true"] {
+  border-radius: 9px;
+  background: #ffffff28;
+}
+
+.battery-menu.glass {
+  --muted: #a3aebb;
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  width: min(308px, calc(100cqw - 12px));
+  padding: 12px 7px 1px;
+  border: 1px solid #ffffff19;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #202834f5, #293d4bf2);
+  color: #f3f5f8;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 520;
+}
+.battery-menu header {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 6px 8px;
+  font-weight: 700;
+}
+.battery-menu header h3 {
+  font: inherit;
+}
+.battery-menu header span,
+.battery-status,
+.battery-modes legend {
+  color: var(--muted);
+}
+.battery-status {
+  margin: 0 6px 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.battery-menu hr {
+  height: 1px;
+  margin: 0 6px;
+  border: 0;
+  background: #ffffff1a;
+}
+
+.battery-modes {
+  margin: 0;
+  padding: 0 0 5px;
+  border: 0;
+}
+.battery-modes legend {
+  margin: 0;
+  padding: 9px 6px 3px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.battery-modes label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mode-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff1a;
+  color: #8c9eaa;
+}
+.battery-modes input:checked + .mode-icon {
+  background: #008df6;
+  color: #fff;
+}
+.mode-icon i {
+  position: relative;
+  width: 17px;
+  height: 9px;
+  margin-right: 2px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+.mode-icon i::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 3px;
+  top: 2px;
+  right: -3px;
+  background: currentColor;
+  border-radius: 0 2px 2px 0;
+}
+[value="Automatic"] + .mode-icon i {
+  background: currentColor;
+}
+[value="Low Power"] + .mode-icon i {
+  box-shadow: inset 3px 0 currentColor;
+}
+[value="High Power"] + .mode-icon i::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: currentColor;
+  clip-path: polygon(0 0, 32% 50%, 0 100%, 0 0, 34% 0, 66% 50%, 34% 100%, 34% 0, 68% 0, 100% 50%, 68% 100%, 68% 0);
+}
+
+.battery-modes label:has(:focus-visible) {
+  outline: 2px solid #a9d8ff;
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .battery-modes label:hover {
+    background: #ffffff12;
+  }
+}
+
+@container (max-width: 430px) {
+  .battery-slot {
+    position: static;
+  }
+  .battery-menu.glass {
+    right: 6px;
+  }
+}

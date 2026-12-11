@@ -1,0 +1,12 @@
+---
+import PixelArt from "./pixel-art.astro";
+
+interface Props {
+  href: string;
+}
+
+const { href } = Astro.props;
+---
+<a href={href} class="brand" aria-label="Sleepless home">
+  <PixelArt kind="cup" /> <span>Sleepless</span>
+</a>

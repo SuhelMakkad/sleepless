@@ -1,0 +1,61 @@
+---
+import { Airplay, Bluetooth, Contrast, Copy, Dock, FastForward, Headphones, Moon, Play, Radio, Rewind, Sun, SunDim, Wifi } from "@lucide/astro";
+import StatusCup from "./status-cup.astro";
+import "../styles/control-center.css";
+
+const sizes = [
+  { name: "Small", shape: "1 × 1", value: "small" },
+  { name: "Wide", shape: "2 × 1", value: "wide" },
+  { name: "Large", shape: "2 × 2", value: "large" },
+];
+---
+<div id="control-center" class="control-center scene-panel" role="group" aria-label="Control Center" data-size="large" hidden>
+  <div class="control-grid">
+    <div class="cc-tile cc-wifi cc-pill" aria-hidden="true">
+      <span class="cc-bubble"><Wifi /></span><span><b>Wi-Fi</b><small>Connected</small></span>
+    </div>
+    <div class="cc-tile cc-bluetooth cc-pill" aria-hidden="true">
+      <span class="cc-bubble"><Bluetooth /></span><span><b>Bluetooth</b><small>On</small></span>
+    </div>
+
+    <div class="cc-tile cc-media" aria-hidden="true">
+      <b>Not Playing</b>
+      <div><Rewind /><Play /><FastForward /></div>
+    </div>
+
+    <div class="cc-sleep-row">
+      <button type="button" class="cc-tile cc-sleep" role="switch" aria-label="Prevent Sleep" aria-checked="true" data-toggle>
+        <StatusCup size={20} />
+        <span class="cc-sleep-label"><b>Prevent Sleep</b><small data-control-status>On</small></span>
+      </button>
+      <div class="cc-tile cc-focus cc-pill" aria-hidden="true"><span class="cc-bubble"><Moon /></span><b>Focus</b></div>
+    </div>
+
+    <div class="cc-tile cc-stage cc-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="8" y="4" width="14" height="16" rx="2" stroke="currentColor" stroke-width="1.8" />
+        <path fill="currentColor" d="M1 4h4v4H1zM1 10h4v4H1zM1 16h4v4H1z" />
+      </svg><b>Stage Manager</b></div>
+    <div class="cc-tile cc-mirror cc-icon" aria-hidden="true"><Copy /></div>
+
+    <div class="cc-tile cc-air cc-pill" aria-hidden="true"><span class="cc-bubble"><Radio /></span><span><b>AirDrop</b><small>Contacts Only</small></span></div>
+    <div class="cc-tile cc-mode cc-icon" aria-hidden="true"><Contrast /></div>
+    <div class="cc-tile cc-dock cc-icon" aria-hidden="true"><Dock /></div>
+
+    <div class="cc-tile cc-slider cc-display" aria-hidden="true">
+      <b>Display</b><div><SunDim /><i></i><Sun /></div>
+    </div>
+    <div class="cc-tile cc-slider cc-sound" aria-hidden="true">
+      <b>Sound</b><div><Headphones /><i></i><Airplay /></div>
+    </div>
+  </div>
+
+  <div class="cc-footer">
+    <fieldset id="control-sizes" hidden>
+      <legend class="sr-only">Prevent Sleep tile size</legend>
+      {sizes.map(({ name, shape, value }) => (
+        <label title={name}><input type="radio" name="tile-size" value={value} checked={value === "large"} /><span>{shape}</span><span class="sr-only">{name}</span></label>
+      ))}
+    </fieldset>
+    <button type="button" data-edit-controls aria-expanded="false" aria-controls="control-sizes">Edit Controls</button>
+  </div>
+</div>

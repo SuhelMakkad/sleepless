@@ -11,6 +11,12 @@ Sleepless puts a cup in your menu bar. It steams while sleep is prevented, so yo
 
 ## Install
 
+Download [sleepless.dmg](website/public/downloads/sleepless.dmg?raw=true) for macOS 14 or later on Apple silicon or Intel. Open the disk image, drag **Sleepless** into **Applications**, then open it from there. The cup appears in your menu bar.
+
+This build is ad hoc signed. If macOS can’t verify the app on first launch, see [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
+
+### Build from source
+
 Needs macOS 14 or later and the Xcode Command Line Tools (`xcode-select --install`). Full Xcode isn't required.
 
 ```bash
@@ -110,13 +116,15 @@ Whenever the setting changes, whether from the widget, the control, the menu or 
 
 ## Uninstall
 
-In the Sleepless menu, turn **Prevent Sleep** off if you want normal sleep back, and turn **Don’t Ask for Password** off if it’s on. Quit Sleepless, then:
+In the Sleepless menu, turn **Prevent Sleep** off if you want normal sleep back, and turn **Don’t Ask for Password** off if it’s on. Quit Sleepless, then move the app from Applications to the Trash.
+
+From a source checkout, you can use the uninstall command. It checks that Sleepless has quit and its password-free rule is gone before removing the app.
 
 ```bash
 make uninstall
 ```
 
-It refuses to run while Sleepless is open or the sudoers rule still exists, so nothing is left behind. Removing the app also removes its widget and control.
+Removing the app also removes its widget and control.
 
 ## Develop
 
@@ -133,3 +141,17 @@ make run
 The toggle logic lives in the `SleeplessCore` library, separate from the AppKit UI in `Sleepless`.
 
 The widget build is an Xcode project generated from `project.yml` (`make xcode-project`); it isn't checked in, so regenerate it after adding files. It compiles the same `Sleepless` sources with the `WIDGETS` flag, plus `Sources/SleeplessIntents` (the App Intent, shared by the app and the extension) and `Sources/SleeplessWidgets` (the extension), and links `SleeplessCore` from the Swift package. `make build-widgets` builds it into `build/Widgets/Sleepless.app` without installing. `make build` and `make test` don't touch any of it and still need only the Command Line Tools.
+
+## Website
+
+The public site and interactive demo live in [website](website/). To preview them locally with Bun:
+
+```bash
+cd website
+bun install
+bun run dev
+```
+
+After changing the app, run `make download` from the repository root on macOS to refresh the universal disk image in `website/public/downloads/`. Run `bun run build` in `website/` to include that image in the static site in `dist/`.
+
+Add user-facing changes to [CHANGELOG.md](CHANGELOG.md), newest first. The website renders that file at `/changelog/` on every build.

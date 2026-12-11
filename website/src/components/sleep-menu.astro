@@ -1,0 +1,77 @@
+---
+import { ChevronRight } from "@lucide/astro";
+import { defaultPresets, durationLabel } from "../timer-presets";
+---
+<div id="sleepless-menu" class="native-menu scene-panel glass" role="group" aria-label="Sleepless menu" hidden>
+  <button type="button" class="menu-heading" role="switch" aria-checked="true" aria-label="Prevent Sleep" aria-describedby="menu-status" data-toggle>
+    <span><strong>Prevent Sleep</strong><small id="menu-status" data-menu-status>Stays awake, even with the lid closed.</small></span>
+    <span class="switch" aria-hidden="true"></span>
+  </button>
+
+  <div class="native-rule"></div>
+  <span class="menu-label" data-timer-title>Keep Awake For</span>
+  <div class="timer-list">
+    <div data-preset-list>
+      {defaultPresets.map(minutes => <button class="menu-row" type="button" data-minutes={minutes} aria-pressed="false">{durationLabel(minutes)}</button>)}
+    </div>
+    <button type="button" class="menu-row" data-open="custom-timer">Custom…</button>
+    <button type="button" class="menu-row" data-no-timer hidden>Keep Awake Without a Timer</button>
+  </div>
+
+  <div class="native-rule"></div>
+  <button type="button" class="menu-row" data-open="edit-presets">Edit Timer Presets…</button>
+  <label class="menu-row battery-setting">
+    Allow Sleep on Low Battery <ChevronRight size={13} aria-hidden="true" />
+    <select aria-label="Allow Sleep on Low Battery" data-battery>
+      <option value="0">Off</option>
+      <optgroup label="When the Battery Reaches">
+        {[10, 20, 30, 40, 50].map(level => <option value={level}>{level}%</option>)}
+      </optgroup>
+    </select>
+  </label>
+
+  <button type="button" class="menu-row" aria-pressed="true" data-password>Don’t Ask for Password</button>
+  <button type="button" class="menu-row" aria-pressed="true" data-login>Open at Login</button>
+
+  <div class="native-rule"></div>
+  <button type="button" class="menu-row" data-quit>Quit Sleepless <span class="menu-shortcut" aria-hidden="true">⌘Q</span></button>
+</div>
+
+<button type="button" class="reopen scene-panel glass" data-reopen hidden>
+  <img src={`${import.meta.env.BASE_URL}app-icon.png`} width="36" height="36" alt="" />
+  Reopen Sleepless
+</button>
+
+<dialog id="custom-timer" class="menu-dialog" aria-labelledby="custom-heading">
+  <h3 id="custom-heading">Keep Awake For</h3>
+  <form data-custom-form>
+    <label>Duration in minutes<input name="minutes" type="number" min="1" max="1440" step="1" value="45" required /></label>
+    <div class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit">Start timer</button></div>
+  </form>
+</dialog>
+
+<dialog id="edit-presets" class="menu-dialog" aria-labelledby="presets-heading">
+  <h3 id="presets-heading">Edit Timer Presets</h3>
+  <form data-presets-form>
+    <label>Durations in minutes<input name="presets" type="text" required aria-describedby="presets-help" /></label>
+    <p id="presets-help">Enter up to eight durations from 1 to 1440 minutes, separated by commas.</p>
+    <button class="defaults" type="button" data-defaults>Restore defaults</button>
+    <div class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit">Save presets</button></div>
+  </form>
+</dialog>
+
+<dialog id="quit-confirm" class="menu-dialog" aria-labelledby="quit-heading">
+  <h3 id="quit-heading">Allow sleep before quitting?</h3>
+  <p>Quitting ends the preview timer. Choose whether the simulated Mac stays awake.</p>
+  <div class="quit-actions">
+    <button type="button" data-quit-mode="sleep">Allow Sleep and Quit</button>
+    <button type="button" data-quit-mode="awake">Quit Anyway</button>
+    <button type="button" data-close>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="password-consent" class="menu-dialog" aria-labelledby="consent-heading">
+  <h3 id="consent-heading">Turn on Don’t Ask for Password?</h3>
+  <p>Timers and the battery cutoff need this setting so Sleepless can allow sleep while you’re away. This change applies only to the preview.</p>
+  <div class="dialog-actions"><button type="button" data-close>Cancel</button><button type="button" data-consent>Turn on</button></div>
+</dialog>

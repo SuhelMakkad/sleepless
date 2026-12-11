@@ -1,0 +1,17 @@
+{
+  "name": "sleepless-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun astro dev",
+    "build": "bun --bun astro build",
+    "preview": "bun --bun astro preview"
+  },
+  "packageManager": "bun@1.4.3",
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@lucide/astro": "^1.90.0",
+    "astro": "^7.5.1"
+  }
+}

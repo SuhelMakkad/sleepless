@@ -1,0 +1,71 @@
+---
+import { Content } from "../../../CHANGELOG.md";
+import SiteLayout from "../layouts/site-layout.astro";
+import { changelogPath, pageTitle } from "../project";
+
+const title = pageTitle("Changelog");
+const description = "See what changed in Sleepless, the macOS menu bar app for keeping your Mac awake with the lid closed.";
+const url = new URL(changelogPath, Astro.site);
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  url: url.href,
+  name: title,
+  description,
+  about: { "@id": new URL("/#app", url).href },
+  isPartOf: { "@id": new URL("/#website", url).href },
+};
+---
+<SiteLayout {title} {description} {structuredData}>
+  <article class="changelog wrap">
+    <Content />
+  </article>
+</SiteLayout>
+
+<style>
+  .changelog {
+    max-width: 740px;
+    padding-block: clamp(44px, 7vw, 90px);
+    color: var(--body);
+    line-height: 1.65;
+  }
+
+  .changelog :global(h1) {
+    color: var(--ink);
+    font-size: clamp(40px, 5.8vw, 72px);
+    line-height: 1.03;
+    letter-spacing: -0.055em;
+  }
+
+  .changelog :global(h2) {
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+    color: var(--lilac);
+    font-size: 1rem;
+    letter-spacing: normal;
+  }
+
+  .changelog :global(h3) {
+    margin-top: 0.5rem;
+    color: var(--ink);
+    font-size: clamp(24px, 3vw, 32px);
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+  }
+
+  .changelog :global(p) {
+    margin-top: 0.8rem;
+  }
+
+  .changelog :global(strong) {
+    color: var(--ink);
+  }
+
+  .changelog :global(a) {
+    color: var(--lilac);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+</style>

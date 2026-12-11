@@ -1,0 +1,30 @@
+---
+import "../styles/battery-menu.css";
+
+const modes = ["Automatic", "Low Power", "High Power"];
+---
+<div class="battery-slot">
+  <button type="button" class="bar-trigger battery-trigger" aria-label="Battery" title="Battery" aria-expanded="false" aria-controls="battery-menu">
+    <svg width="23" height="13" viewBox="0 0 23 13" fill="currentColor" aria-hidden="true">
+      <rect x=".75" y="1.25" width="19" height="10.5" rx="3" fill="none" stroke="currentColor" opacity=".7" />
+      <rect x="2.5" y="3" width="13" height="7" rx="1.5" /><path d="M21 4v5q3-2.5 0-5Z" opacity=".75" />
+      <path d="m12.5.6-5 6.6h3l-1 5.2 5.4-7.3h-3.3Z" stroke="#292a35" stroke-width="1.2" stroke-linejoin="round" />
+    </svg>
+  </button>
+
+  <section id="battery-menu" class="battery-menu glass" aria-labelledby="battery-heading" hidden>
+    <header><h3 id="battery-heading">Battery</h3><span>80%</span></header>
+    <p class="battery-status">Power Source: Power Adapter<br />Charged to 80% Limit</p>
+    <hr />
+
+    <fieldset class="battery-modes">
+      <legend>Energy Mode</legend>
+      {modes.map((mode, index) => (
+        <label>
+          <input class="sr-only" type="radio" name="battery-mode" value={mode} checked={index === 0} />
+          <span class="mode-icon" aria-hidden="true"><i></i></span>{mode}
+        </label>
+      ))}
+    </fieldset>
+  </section>
+</div>
