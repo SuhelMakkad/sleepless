@@ -158,4 +158,18 @@ Both macOS download buttons use `/downloads/sleepless.dmg`. Cloudflare checks th
 
 The site falls back to the bundled universal menu bar app when a release installer is unavailable. To refresh that fallback, run `make download` from the repository root on macOS. The optional desktop widget requires the separate [widget build](#widget-and-control-center).
 
+### Website analytics
+
+The [Sleepless GA4 property](https://analytics.google.com/analytics/web/#/a392586452p569383373/reports/intelligenthome) receives events from the production site after a visitor allows analytics. Visitors can change their choice under **Analytics settings** in the footer. The site sends the six standard `utm_*` campaign fields when their values use letters, digits, dots, underscores, or hyphens. Use campaign labels without personal information.
+
+| Journey stage | Events and reporting dimensions |
+| --- | --- |
+| Arrive from search, a link, a campaign, or directly | `page_view` on the homepage, Guide, and Changelog. Use landing page and session source/medium to compare acquisition paths. |
+| Explore features, find install instructions, or read docs | `section_view` when a section heading comes into view, `navigation_click` for links within the site, and `faq_open` for expanded answers. Use Content section, Link placement, and Link target. |
+| Try the app controls | `demo_action` for actions in the hero widget, playground, Guide, and Changelog. Use Demo surface, Demo control, and Demo value to see which controls people try. |
+| Leave for GitHub or Apple documentation | `outbound_click` with Link placement and Link target. |
+| Request the macOS installer | `download_click` from the hero or install section. GA4 counts the key event once per session. The event measures a click on the website; installer completion and downloads started directly from GitHub or the DMG URL are outside that event. |
+
+The [Sleepless website journey exploration](https://analytics.google.com/analytics/web/#/analysis/a392586452p569383373/edit/w88m_YrXSn6ewXqJJ1X63w) has three funnels. **Visit to download** includes any tracked page view followed by a download click, including the direct route from the hero. **Demo-assisted download** adds a demo interaction between those steps. **Docs-assisted download** starts with a Guide or Changelog page view. The routes can overlap. Use Link placement to compare **hero** and **install** clicks.
+
 Add user-facing changes to [CHANGELOG.md](CHANGELOG.md), newest first. The website renders that file at `/changelog/` on every build.

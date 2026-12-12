@@ -36,11 +36,11 @@ const { releases, introduction } = readChangelog(await compiledContent());
     Follow what’s new in Sleepless and try the latest features.
   </PageBanner>
 
-  <article class="wrap changelog">
+  <article class="wrap changelog" data-analytics-placement="changelog">
     {introduction && <div class="notes" set:html={introduction} />}
     {releases.map(({ id, date, entries }) => (
       <section class="release" id={id}>
-        <h2><a href={`#${id}`} set:html={date} /></h2>
+        <h2 data-analytics-section={id}><a href={`#${id}`} set:html={date} /></h2>
         {entries.map(entry => {
           const { art, label } = entryStyle(entry.id);
           return (
@@ -58,8 +58,8 @@ const { releases, introduction } = readChangelog(await compiledContent());
                   <span class="category" data-label={label}>{label}</span>
                 </header>
                 <div class="notes" set:html={entry.html} />
-                {art === "battery" && <BatteryExample />}
-                {art === "hourglass" && <TimerExample />}
+                {art === "battery" && <BatteryExample surface="changelog_battery" />}
+                {art === "hourglass" && <TimerExample surface="changelog_timer" />}
                 {art === "cup" && <a class="try" href="/#playground">Explore all three controls <ArrowUpRight size={16} aria-hidden="true" /></a>}
               </div>
             </div>

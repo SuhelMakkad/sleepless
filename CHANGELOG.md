@@ -1,5 +1,11 @@
 # Changelog
 
+## December 12, 2026
+
+### Website analytics settings
+
+You can choose whether to share website visits, demo use, and download clicks with Google Analytics. Change your choice anytime under **Analytics settings** in the website footer.
+
 ## December 9, 2026
 
 ### Low-battery cutoff

@@ -50,7 +50,7 @@ const features = [
 ] as const;
 ---
 <SiteLayout {title} {description} {structuredData}>
-  <section id="app" class="hero" aria-labelledby="hero-title">
+  <section id="app" class="hero" aria-labelledby="hero-title" data-analytics-placement="hero">
     <NightSky />
     <div class="hero-copy">
       <h1 id="hero-title">Lid closed. <span>Mac awake.</span></h1>
@@ -63,18 +63,18 @@ const features = [
   </section>
 
   <section id="features" class="wrap features" aria-label="Features">
-    {features.map(({ art, title, detail }) => (
+    {features.map(({ art, title, detail }, index) => (
       <article>
         <PixelArt kind={art} />
-        <h2>{title}</h2>
+        <h2 data-analytics-section={index === 0 ? "features" : undefined}>{title}</h2>
         <p>{detail}</p>
       </article>
     ))}
   </section>
 
-  <section id="playground" class="wrap playground" aria-labelledby="playground-title" data-awake="true">
+  <section id="playground" class="wrap playground" aria-labelledby="playground-title" data-awake="true" data-analytics-placement="playground">
     <div class="playground-copy">
-      <h2 id="playground-title">Try Sleepless</h2>
+      <h2 id="playground-title" data-analytics-section="playground">Try Sleepless</h2>
       <p>Explore the controls on this virtual Mac. Changes here only affect the preview.</p>
       <div class="demo-options" role="group" aria-label="Preview controls">
         <button type="button" data-preview="menu" aria-pressed="false">Menu bar</button>
@@ -86,10 +86,10 @@ const features = [
     <Playground />
   </section>
 
-  <section id="install" class="install">
+  <section id="install" class="install" data-analytics-placement="install">
     <div class="wrap install-grid">
       <div>
-        <h2>Install Sleepless</h2>
+        <h2 data-analytics-section="install">Install Sleepless</h2>
         <ol class="install-steps">
           <li>Open <strong>sleepless.dmg</strong>.</li>
           <li>Drag <strong>Sleepless</strong> into <strong>Applications</strong>.</li>
@@ -97,21 +97,21 @@ const features = [
         </ol>
         <a class="primary-action" href={downloadUrl} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
       </div>
-      <div class="questions">
+      <div class="questions" data-analytics-placement="faq">
         <h2>Common questions</h2>
-        <details>
+        <details data-analytics-faq="verify_app">
           <summary>Why can’t macOS verify Sleepless?<Plus size={18} aria-hidden="true" /></summary>
           <p>The bundled menu bar build is ad hoc signed and hasn’t been notarized by Apple. If you see a warning on first launch, <a href="https://support.apple.com/en-us/102445">read Apple’s guidance on opening downloaded apps</a>.</p>
         </details>
-        <details>
+        <details data-analytics-faq="permissions">
           <summary>Why does Sleepless ask for my password?<Plus size={18} aria-hidden="true" /></summary>
           <p>Changing your Mac’s sleep setting needs administrator approval. Timers and the battery cutoff use <strong>Don’t Ask for Password</strong> so Sleepless can restore sleep while you’re away. <a href={`${repo}#how-it-changes-the-setting`}>Read how this permission works.</a></p>
         </details>
-        <details>
+        <details data-analytics-faq="restore_sleep">
           <summary>How do I restore normal sleep?<Plus size={18} aria-hidden="true" /></summary>
           <p>Turn off <strong>Prevent Sleep</strong> in the menu bar, or choose <strong>Allow Sleep and Quit</strong>. If you keep your Mac awake when you quit, macOS remembers that setting even after a restart.</p>
         </details>
-        <details>
+        <details data-analytics-faq="widget_build">
           <summary>Does the download include the widget?<Plus size={18} aria-hidden="true" /></summary>
           <p>The download includes the menu bar app for macOS 14 and later. To add the desktop widget and Control Center control on macOS 27 or later, <a href={`${repo}#widget-and-control-center`}>follow the widget build instructions</a>.</p>
         </details>
