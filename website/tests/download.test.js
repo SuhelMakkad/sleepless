@@ -17,12 +17,12 @@ function file(name) {
 
 function start({ method = "GET", url = download, headers, signal, bundled = new Response(installer) } = {}) {
   const pending = [];
-  const points = mock();
+  const points = mock(() => ({ run: () => Promise.resolve() }));
   const response = onRequest({
     request: new Request(url, { method, headers, signal }),
     next: () => bundled,
     waitUntil: promise => pending.push(promise),
-    env: { DMG_DOWNLOADS: { writeDataPoint: points }, GA_MEASUREMENT_PROTOCOL_SECRET: "mock" },
+    env: { DMG_DOWNLOADS: { prepare: () => ({ bind: points }) }, GA_MEASUREMENT_PROTOCOL_SECRET: "mock" },
   });
 
   return { response, points, settle: () => Promise.all(pending) };
@@ -74,7 +74,7 @@ test.each([
   expect(await (await response).text()).toBe(installer);
   await settle();
 
-  expect(points).toHaveBeenCalledWith({ indexes: ["direct"], blobs: ["direct", "bundled"], doubles: [installer.length] });
+  expect(points).toHaveBeenCalledWith("direct", "bundled", installer.length);
 });
 
 test("a failed release asset falls back to the bundled DMG", async () => {

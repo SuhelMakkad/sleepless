@@ -60,7 +60,13 @@ async function recordDownload(context, placement, source, bytes) {
   const { env, request } = context;
 
   try {
-    env?.DMG_DOWNLOADS?.writeDataPoint({ indexes: [placement], blobs: [placement, source], doubles: [bytes] });
+    await env?.DMG_DOWNLOADS?.prepare(`
+      INSERT INTO download_totals (day, placement, source, downloads, bytes)
+      VALUES (date('now'), ?, ?, 1, ?)
+      ON CONFLICT (day, placement, source) DO UPDATE SET
+        downloads = downloads + 1,
+        bytes = bytes + excluded.bytes
+    `).bind(placement, source, bytes).run();
   } catch {
     console.warn("Could not record aggregate DMG download");
   }
