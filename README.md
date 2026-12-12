@@ -162,6 +162,8 @@ The site falls back to the bundled universal menu bar app when a release install
 
 The [Sleepless GA4 property](https://analytics.google.com/analytics/web/#/a392586452p569383373/reports/intelligenthome) receives events from the production site after a visitor allows analytics. Visitors can change their choice under **Analytics settings** in the footer. The site sends the six standard `utm_*` campaign fields when their values use letters, digits, dots, underscores, or hyphens. Use campaign labels without personal information.
 
+The Google tag’s destination has `send_page_view` set to `false` because the site sends page views explicitly. Automatic event detection and user-provided data collection are off.
+
 | Journey stage | Events and reporting dimensions |
 | --- | --- |
 | Arrive from search, a link, a campaign, or directly | `page_view` on the homepage, Guide, and Changelog. Use landing page and session source/medium to compare acquisition paths. |

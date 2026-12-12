@@ -81,6 +81,11 @@ export function startAnalytics(panel: HTMLElement) {
 
   const id = panel.dataset.measurementId;
   const disableFlag = `ga-disable-${id}` as const;
+  const pageContext = {
+    page_location: pageLocation(new URL(location.href)),
+    page_referrer: pageReferrer(document.referrer),
+  };
+
   const settings = document.querySelector<HTMLButtonElement>("[data-analytics-settings]")!;
   const heading = panel.querySelector<HTMLElement>("h2")!;
   const current = panel.querySelector<HTMLElement>("[data-analytics-current]")!;
@@ -131,14 +136,13 @@ export function startAnalytics(panel: HTMLElement) {
         ad_personalization: "denied",
       });
 
+      gtag("set", pageContext);
       gtag("js", new Date());
       gtag("config", id, {
         send_page_view: false,
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
         cookie_domain: "none",
-        page_location: pageLocation(new URL(location.href)),
-        page_referrer: pageReferrer(document.referrer),
       });
 
       const script = document.createElement("script");
@@ -148,7 +152,7 @@ export function startAnalytics(panel: HTMLElement) {
       loaded = true;
     }
 
-    send = (name, parameters) => gtag("event", name, parameters);
+    send = (name, parameters) => gtag("event", name, { ...pageContext, ...parameters });
     viewPage();
   }
 
