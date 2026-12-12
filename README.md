@@ -154,7 +154,7 @@ bun run dev
 
 Cloudflare Pages builds and deploys every push to `main`, including merged pull requests. Branch pushes get a preview deployment and a GitHub check. Pages runs `bun run build` in `website/`, which tests the download handler before building Astro into `dist/`.
 
-Both macOS download buttons use `/downloads/sleepless.dmg`. Cloudflare checks the latest stable GitHub release and redirects to its uploaded `sleepless.dmg` (or its only DMG if it has a versioned filename). Release lookups are cached for one minute. Attach the distributable installer to a draft release before publishing it. The buttons pick it up without a website deployment.
+Both macOS download buttons use `/downloads/sleepless.dmg`. Cloudflare checks the latest stable GitHub release and streams its uploaded `sleepless.dmg` (or its only DMG if it has a versioned filename). Release lookups are cached for one minute. Attach the distributable installer to a draft release before publishing it. The buttons pick it up without a website deployment.
 
 The site falls back to the bundled universal menu bar app when a release installer is unavailable. To refresh that fallback, run `make download` from the repository root on macOS. The optional desktop widget requires the separate [widget build](#widget-and-control-center).
 
@@ -170,8 +170,13 @@ The Google tag’s destination has `send_page_view` set to `false` because the s
 | Explore features, find install instructions, or read docs | `section_view` when a section heading comes into view, `navigation_click` for links within the site, and `faq_open` for expanded answers. Use Content section, Link placement, and Link target. |
 | Try the app controls | `demo_action` for actions in the hero widget, playground, Guide, and Changelog. Use Demo surface, Demo control, and Demo value to see which controls people try. |
 | Leave for GitHub or Apple documentation | `outbound_click` with Link placement and Link target. |
-| Request the macOS installer | `download_click` from the hero or install section. GA4 counts the key event once per session. The event measures a click on the website; installer completion and downloads started directly from GitHub or the DMG URL are outside that event. |
+| Request the macOS installer | `download_click` from the hero or install section. GA4 counts this key event once per session. |
+| Receive the full DMG | `download_complete` counts each full response served by Cloudflare, including direct URLs, in GA4 for browsers that opted in and have an Analytics cookie. Use Link placement to distinguish `hero`, `install`, `site`, and `direct`. |
 
-The [Sleepless website journey exploration](https://analytics.google.com/analytics/web/#/analysis/a392586452p569383373/edit/w88m_YrXSn6ewXqJJ1X63w) has three funnels. **Visit to download** includes any tracked page view followed by a download click, including the direct route from the hero. **Demo-assisted download** adds a demo interaction between those steps. **Docs-assisted download** starts with a Guide or Changelog page view. The routes can overlap. Use Link placement to compare **hero** and **install** clicks.
+The [Sleepless website journey exploration](https://analytics.google.com/analytics/web/#/analysis/a392586452p569383373/edit/w88m_YrXSn6ewXqJJ1X63w) has three funnels. **Visit to download** is open so someone arriving at the DMG URL can enter at **DMG transfer completed**. **Demo-assisted download** includes demo use, and **Docs-assisted download** begins with a Guide or Changelog page view. All three end with the completed transfer. The routes can overlap.
+
+Cloudflare’s `sleepless_downloads` Analytics Engine dataset counts full responses even when analytics cookies are absent or declined. Each record contains the link placement, installer source, and byte count. The data contains no browser identifiers. Query the totals with `SELECT blob1 AS placement, SUM(_sample_interval) AS downloads FROM sleepless_downloads GROUP BY placement`. The completion measure covers a single HTTP response that sends the full file. HEAD requests, partial responses, and canceled transfers do not count. Files fetched straight from GitHub fall outside the Cloudflare route. Use the release asset’s GitHub download count for those requests.
+
+To send server-side events to GA4, production needs the encrypted `GA_MEASUREMENT_PROTOCOL_SECRET` binding in Cloudflare Pages. The site never needs the key in a build variable or client-side code.
 
 Add user-facing changes to [CHANGELOG.md](CHANGELOG.md), newest first. The website renders that file at `/changelog/` on every build.

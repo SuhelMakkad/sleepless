@@ -7,11 +7,12 @@ import PixelArt from "../components/pixel-art.astro";
 import Playground from "../components/playground.astro";
 import QuickWidget from "../components/quick-widget.astro";
 import SiteLayout from "../layouts/site-layout.astro";
+import { downloadPath } from "../downloads";
 import { author, guidePath, pageTitle, repo } from "../project";
 import "../styles/home.css";
 
 const canonical = new URL("/", Astro.site);
-const downloadUrl = `${import.meta.env.BASE_URL}downloads/sleepless.dmg`;
+const downloadUrl = `${import.meta.env.BASE_URL}${downloadPath.slice(1)}`;
 const title = pageTitle("Keep your MacBook awake with the lid closed");
 const description = "Sleepless is a macOS menu bar app that keeps your MacBook awake with the lid closed. Set a timer for up to 24 hours or let your Mac sleep when the battery runs low.";
 
@@ -55,7 +56,7 @@ const features = [
     <div class="hero-copy">
       <h1 id="hero-title">Lid closed. <span>Mac awake.</span></h1>
       <p class="hero-intro">Sleepless is a macOS menu bar app that keeps your MacBook awake with the lid closed.</p>
-      <a class="primary-action" href={downloadUrl} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
+      <a class="primary-action" href={`${downloadUrl}?from=hero`} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
       <p class="compatibility">macOS 14 or later <span aria-hidden="true">·</span> Apple silicon and Intel</p>
     </div>
     <QuickWidget />
@@ -95,7 +96,7 @@ const features = [
           <li>Drag <strong>Sleepless</strong> into <strong>Applications</strong>.</li>
           <li>Open the app and look for the cup in your menu bar.</li>
         </ol>
-        <a class="primary-action" href={downloadUrl} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
+        <a class="primary-action" href={`${downloadUrl}?from=install`} download="sleepless.dmg"><AppleIcon />Download for macOS</a>
       </div>
       <div class="questions" data-analytics-placement="faq">
         <h2>Common questions</h2>

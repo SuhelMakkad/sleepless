@@ -2,6 +2,7 @@
   "name": "sleepless",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-11",
+  "analytics_engine_datasets": [{ "binding": "DMG_DOWNLOADS", "dataset": "sleepless_downloads" }],
   "vars": {
     "BUN_VERSION": "1.4.3",
     "NODE_VERSION": "24.18.0"
