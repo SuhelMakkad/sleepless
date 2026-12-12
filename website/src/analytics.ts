@@ -1,4 +1,4 @@
-import { downloadConsentCookie, downloadPath } from "./downloads";
+import { downloadAnalyticsCookie, downloadPath, measurementId } from "./downloads";
 
 type DemoSurface = "hero_widget" | "menu_bar" | "desktop_widget" | "control_center" | "apple_menu"
   | "battery_menu" | "guide_timer" | "guide_battery" | "changelog_timer" | "changelog_battery";
@@ -16,15 +16,11 @@ type AnalyticsEvents = {
   demo_action: { demo_surface: DemoSurface; demo_control: DemoControl; demo_value: string };
 };
 
-const preferenceKey = "sleepless-analytics";
 const campaignKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term"];
-
-type Preference = "granted" | "denied";
 
 declare global {
   interface Window {
     dataLayer?: unknown[];
-    [key: `ga-disable-${string}`]: boolean | undefined;
   }
 }
 
@@ -78,40 +74,57 @@ function trackLink(event: MouseEvent) {
   else track("outbound_click", details);
 }
 
-export function startAnalytics(panel: HTMLElement) {
-  if (!panel.dataset.measurementId || location.hostname !== panel.dataset.siteHost) return;
+export function startAnalytics(site: string) {
+  if (!site || location.origin !== new URL(site).origin) return;
 
-  const id = panel.dataset.measurementId;
-  const disableFlag = `ga-disable-${id}` as const;
+  // The download handler can't read a previous opt-out from local storage.
+  let declined = false;
+  try {
+    declined = localStorage.getItem("sleepless-analytics") === "denied";
+    const marker = declined ? "; Max-Age=0" : "1; Max-Age=15552000";
+    document.cookie = `${downloadAnalyticsCookie}=${marker}; Path=${downloadPath}; SameSite=Lax; Secure`;
+  } catch {
+    // Browser storage may be unavailable.
+  }
+
+  if (declined) return;
+
   const pageContext = {
     page_location: pageLocation(new URL(location.href)),
     page_referrer: pageReferrer(document.referrer),
   };
 
-  const settings = document.querySelector<HTMLButtonElement>("[data-analytics-settings]")!;
-  const heading = panel.querySelector<HTMLElement>("h2")!;
-  const current = panel.querySelector<HTMLElement>("[data-analytics-current]")!;
-  const viewedSections = new Set<Element>();
-  let preference: Preference | null = null;
-  let loaded = false;
-  let settingsOpened = false;
-
-  function savedPreference() {
-    try {
-      const saved = localStorage.getItem(preferenceKey);
-      return saved === "granted" || saved === "denied" ? saved : null;
-    } catch {
-      return preference;
-    }
-  }
-
   function gtag(..._command: unknown[]) {
     (window.dataLayer ??= []).push(arguments);
   }
 
+  gtag("consent", "default", {
+    analytics_storage: "granted",
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+  });
+
+  gtag("set", pageContext);
+  gtag("js", new Date());
+  gtag("config", measurementId, {
+    send_page_view: false,
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    cookie_domain: "none",
+  });
+
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
+  document.head.append(script);
+
+  send = (name, parameters) => gtag("event", name, { ...pageContext, ...parameters });
+
+  const viewedSections = new Set<Element>();
   const observer = new IntersectionObserver((entries) => {
     for (const { intersectionRatio, target } of entries) {
-      if (!send || intersectionRatio < 0.5 || viewedSections.has(target)) continue;
+      if (intersectionRatio < 0.5 || viewedSections.has(target)) continue;
 
       viewedSections.add(target);
       observer.unobserve(target);
@@ -120,117 +133,14 @@ export function startAnalytics(panel: HTMLElement) {
   }, { threshold: 0.5 });
 
   function viewPage() {
-    track("page_view", {});
-
-    document.querySelectorAll("[data-analytics-section]").forEach((section) => {
-      if (!viewedSections.has(section)) observer.observe(section);
-    });
-  }
-
-  function enable() {
-    window[disableFlag] = false;
-
-    if (!loaded) {
-      gtag("consent", "default", {
-        analytics_storage: "granted",
-        ad_storage: "denied",
-        ad_user_data: "denied",
-        ad_personalization: "denied",
-      });
-
-      gtag("set", pageContext);
-      gtag("js", new Date());
-      gtag("config", id, {
-        send_page_view: false,
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false,
-        cookie_domain: "none",
-      });
-
-      const script = document.createElement("script");
-      script.async = true;
-      script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
-      document.head.append(script);
-      loaded = true;
-    }
-
-    send = (name, parameters) => gtag("event", name, { ...pageContext, ...parameters });
-    viewPage();
-  }
-
-  function apply(next: Preference | null) {
-    if (next === "granted" && !send) enable();
-
-    if (next !== "granted" && send) {
-      send = undefined;
-      window[disableFlag] = true;
-      observer.disconnect();
-
-      for (const cookie of ["_ga", `_ga_${id.slice(2)}`]) {
-        document.cookie = `${cookie}=; Max-Age=0; Path=/; SameSite=Lax; Secure`;
-      }
-    }
-
-    preference = next;
-    const consent = next === "granted" ? "1; Max-Age=15552000" : "; Max-Age=0";
-    document.cookie = `${downloadConsentCookie}=${consent}; Path=${downloadPath}; SameSite=Lax; Secure`;
-
-    panel.hidden = next !== null;
-    settings.setAttribute("aria-expanded", String(!panel.hidden));
-    current.hidden = next === null;
-    current.textContent = next === "granted" ? "Analytics is on." : "Analytics is off.";
-  }
-
-  function returnToSettings() {
-    if (!settingsOpened) return;
-
-    settingsOpened = false;
-    settings.focus({ preventScroll: true });
-  }
-
-  panel.querySelectorAll<HTMLButtonElement>("[data-analytics-choice]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const next = button.dataset.analyticsChoice as Preference;
-      try {
-        localStorage.setItem(preferenceKey, next);
-      } catch {
-        // The choice still applies to this page when storage is unavailable.
-      }
-
-      apply(next);
-      returnToSettings();
-    });
-  });
-
-  settings.addEventListener("click", () => {
-    settingsOpened = true;
-    panel.hidden = false;
-    settings.setAttribute("aria-expanded", "true");
-    heading.focus({ preventScroll: true });
-  });
-
-  panel.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !preference) return;
-
-    panel.hidden = true;
-    settings.setAttribute("aria-expanded", "false");
-    returnToSettings();
-  });
-
-  window.addEventListener("storage", (event) => {
-    if (event.key !== preferenceKey && event.key !== null) return;
-
-    const next = event.newValue;
-    if (next === "granted" || next === "denied" || next === null) apply(next);
-  });
-
-  window.addEventListener("pageshow", (event) => {
-    if (!event.persisted) return;
-
     viewedSections.clear();
-    const saved = savedPreference();
-    if (preference !== saved) apply(saved);
-    else if (send) viewPage();
+    track("page_view", {});
+    document.querySelectorAll("[data-analytics-section]").forEach((section) => observer.observe(section));
+  }
+
+  viewPage();
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) viewPage();
   });
 
   document.addEventListener("click", trackLink);
@@ -244,7 +154,4 @@ export function startAnalytics(panel: HTMLElement) {
 
     track("faq_open", { content_section: details.dataset.analyticsFaq });
   }, true);
-
-  settings.hidden = false;
-  apply(savedPreference());
 }

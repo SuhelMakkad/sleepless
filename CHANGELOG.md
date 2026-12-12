@@ -2,9 +2,9 @@
 
 ## December 12, 2026
 
-### Website analytics settings
+### Website analytics
 
-You can choose whether to share website visits, demo use, and downloads with Google Analytics. Change your choice anytime under **Analytics settings** in the website footer. The site also counts completed downloads in aggregate without browser identifiers.
+The website now uses Google Analytics cookies by default to measure visits, demo use, and downloads. If you previously declined analytics, the site respects that choice while it remains saved in your browser. The site also counts completed downloads in aggregate without browser identifiers.
 
 ## December 9, 2026
 
