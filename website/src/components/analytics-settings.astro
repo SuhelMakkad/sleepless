@@ -1,16 +1,19 @@
 ---
+import { measurementId } from "../downloads";
+
 const { host } = Astro.props;
 ---
 <aside
   id="analytics-settings"
   aria-labelledby="analytics-heading"
-  data-measurement-id="G-HJGJY222KD"
+  data-measurement-id={measurementId}
   data-site-host={host}
   data-analytics-ignore
   hidden
 >
   <h2 id="analytics-heading" tabindex="-1">Website analytics</h2>
-  <p>Allow Google Analytics to measure site visits, demo use, and download clicks using cookies. You can change your choice in the footer.</p>
+  <p>Allow Google Analytics to measure site visits, demo use, and downloads using cookies. You can change your choice in the footer.</p>
+  <p>The site also counts completed downloads without browser identifiers.</p>
   <p><a href="https://policies.google.com/technologies/partner-sites">How Google uses this data</a></p>
   <p data-analytics-current hidden></p>
   <div class="choices">

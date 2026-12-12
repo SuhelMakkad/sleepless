@@ -1,3 +1,5 @@
+import { downloadConsentCookie, downloadPath } from "./downloads";
+
 type DemoSurface = "hero_widget" | "menu_bar" | "desktop_widget" | "control_center" | "apple_menu"
   | "battery_menu" | "guide_timer" | "guide_battery" | "changelog_timer" | "changelog_battery";
 type DemoControl = "preview_open" | "sleep_toggle" | "timer" | "battery_cutoff" | "permission"
@@ -71,7 +73,7 @@ function trackLink(event: MouseEvent) {
   const link_target = internal ? target.pathname + target.hash : target.hostname + target.pathname + target.hash;
   const details = { link_target, link_placement };
 
-  if (internal && target.pathname === "/downloads/sleepless.dmg") track("download_click", details);
+  if (internal && target.pathname === downloadPath) track("download_click", details);
   else if (internal) track("navigation_click", details);
   else track("outbound_click", details);
 }
@@ -170,6 +172,9 @@ export function startAnalytics(panel: HTMLElement) {
     }
 
     preference = next;
+    const consent = next === "granted" ? "1; Max-Age=15552000" : "; Max-Age=0";
+    document.cookie = `${downloadConsentCookie}=${consent}; Path=${downloadPath}; SameSite=Lax; Secure`;
+
     panel.hidden = next !== null;
     settings.setAttribute("aria-expanded", String(!panel.hidden));
     current.hidden = next === null;

@@ -4,7 +4,7 @@
 
 ### Website analytics settings
 
-You can choose whether to share website visits, demo use, and download clicks with Google Analytics. Change your choice anytime under **Analytics settings** in the website footer.
+You can choose whether to share website visits, demo use, and downloads with Google Analytics. Change your choice anytime under **Analytics settings** in the website footer. The site also counts completed downloads in aggregate without browser identifiers.
 
 ## December 9, 2026
 
