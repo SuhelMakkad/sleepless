@@ -1,4 +1,4 @@
-import { downloadConsentCookie, downloadPath, measurementId } from "../../src/downloads.js";
+import { downloadAnalyticsCookie, downloadPath, measurementId } from "../../src/downloads.js";
 
 const website = "https://sleepless.hostleaf.cloud";
 const latestRelease = "https://api.github.com/repos/SuhelMakkad/sleepless/releases/latest";
@@ -47,7 +47,7 @@ function downloadPlacement(request, url) {
 function downloadSession(request, placement) {
   const cookies = new Map((request.headers.get("Cookie") ?? "").split(/;\s*/).map(cookie => cookie.split("=", 2)));
   const client = cookies.get("_ga");
-  if (cookies.get(downloadConsentCookie) !== "1" || !/^GA\d+\.\d+\.\d{1,20}\.\d{1,20}$/.test(client ?? "")) return;
+  if (cookies.get(downloadAnalyticsCookie) !== "1" || !/^GA\d+\.\d+\.\d{1,20}\.\d{1,20}$/.test(client ?? "")) return;
 
   const session = cookies.get(sessionCookie);
   const sessionId = placement !== "direct" && /^GS\d+\.[\w.$-]{3,150}$/.test(session ?? "")

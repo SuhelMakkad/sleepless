@@ -1,11 +1,11 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { onRequest } from "../functions/downloads/sleepless.dmg.js";
-import { downloadConsentCookie } from "../src/downloads.js";
+import { downloadAnalyticsCookie } from "../src/downloads.js";
 
 const site = "https://sleepless.hostleaf.cloud";
 const download = `${site}/downloads/sleepless.dmg`;
 const installer = "bundled installer";
-const cookies = `${downloadConsentCookie}=1; _ga=GA1.1.1234.5678; _ga_HJGJY222KD=GS2.1.s1765500000$o1$g0`;
+const cookies = `${downloadAnalyticsCookie}=1; _ga=GA1.1.1234.5678; _ga_HJGJY222KD=GS2.1.s1765500000$o1$g0`;
 
 function file(name) {
   return {
@@ -88,7 +88,7 @@ test("a failed release asset falls back to the bundled DMG", async () => {
   expect(points).toHaveBeenCalledTimes(1);
 });
 
-test("counts a full transfer in aggregate even when browser analytics is declined", async () => {
+test("counts only aggregate downloads when the GA cookies lack the Sleepless download marker", async () => {
   const fetch = spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404 }));
   const { response, points, settle } = start({ headers: { Cookie: cookies.split("; ").slice(1).join("; ") } });
   await (await response).arrayBuffer();
@@ -98,7 +98,7 @@ test("counts a full transfer in aggregate even when browser analytics is decline
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-test.each(["hero", "install", "direct"])("reports a completed %s transfer to GA4 after opt-in", async placement => {
+test.each(["hero", "install", "direct"])("reports a completed %s transfer to GA4 with the Sleepless download marker", async placement => {
   const fetch = spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
 

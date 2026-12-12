@@ -160,7 +160,7 @@ The site falls back to the bundled universal menu bar app when a release install
 
 ### Website analytics
 
-The [Sleepless GA4 property](https://analytics.google.com/analytics/web/#/a392586452p569383373/reports/intelligenthome) receives events from the production site after a visitor allows analytics. Visitors can change their choice under **Analytics settings** in the footer. The site sends the six standard `utm_*` campaign fields when their values use letters, digits, dots, underscores, or hyphens. Use campaign labels without personal information.
+The [Sleepless GA4 property](https://analytics.google.com/analytics/web/#/a392586452p569383373/reports/intelligenthome) receives events from the production site by default. The site honours previous opt-outs saved in the browser and disables advertising signals. The site sends the six standard `utm_*` campaign fields when their values use letters, digits, dots, underscores, or hyphens. Use campaign labels without personal information.
 
 The Google tag’s destination has `send_page_view` set to `false` because the site sends page views explicitly. Automatic event detection and user-provided data collection are off.
 
@@ -171,7 +171,7 @@ The Google tag’s destination has `send_page_view` set to `false` because the s
 | Try the app controls | `demo_action` for actions in the hero widget, playground, Guide, and Changelog. Use Demo surface, Demo control, and Demo value to see which controls people try. |
 | Leave for GitHub or Apple documentation | `outbound_click` with Link placement and Link target. |
 | Request the macOS installer | `download_click` from the hero or install section. GA4 counts this key event once per session. |
-| Receive the full DMG | `download_complete` counts each full response served by Cloudflare, including direct URLs, in GA4 for browsers that opted in and have an Analytics cookie. Use Link placement to distinguish `hero`, `install`, `site`, and `direct`. |
+| Receive the full DMG | `download_complete` counts each full response served by Cloudflare, including direct URLs, in GA4 when the browser sends a valid GA client cookie and the download marker set by the site. Use Link placement to distinguish `hero`, `install`, `site`, and `direct`. |
 
 The [Sleepless website journey exploration](https://analytics.google.com/analytics/web/#/analysis/a392586452p569383373/edit/w88m_YrXSn6ewXqJJ1X63w) has three funnels. **Visit to download** is open so someone arriving at the DMG URL can enter at **DMG transfer completed**. **Demo-assisted download** includes demo use, and **Docs-assisted download** begins with a Guide or Changelog page view. All three end with the completed transfer. The routes can overlap.
 

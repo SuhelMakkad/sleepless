@@ -215,14 +215,8 @@ footer {
 .footer-source {
   gap: 6px;
 }
-.analytics-settings {
-  padding: 6px 0;
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 @media (hover: hover) {
-  .header-inner nav a:hover, footer a:hover, .analytics-settings:hover {
+  .header-inner nav a:hover, footer a:hover {
     color: #fff;
   }
   .repo-button:hover {

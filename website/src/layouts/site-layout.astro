@@ -1,7 +1,6 @@
 ---
 import { getImage } from "astro:assets";
 import { ArrowUpRight, Menu, X } from "@lucide/astro";
-import AnalyticsSettings from "../components/analytics-settings.astro";
 import Brand from "../components/brand.astro";
 import GitHubIcon from "../components/github-icon.astro";
 
@@ -82,11 +81,16 @@ const previewAlt = artwork?.alt ?? "Sleepless. Lid closed. Mac awake. The app’
           <a href={guidePath}>Guide</a>
           <a href={changelogPath}>Changelog</a>
           <a class="footer-source" href={repo}>Source code <ArrowUpRight size={14} /></a>
-          <button class="analytics-settings" type="button" data-analytics-settings aria-controls="analytics-settings" aria-expanded="false" hidden>Analytics settings</button>
         </nav>
       </div>
     </footer>
-    <AnalyticsSettings host={canonical.hostname} />
+
+    <script>
+      import { startAnalytics } from "../analytics";
+
+      if (import.meta.env.PROD) startAnalytics(import.meta.env.SITE);
+    </script>
+
     <script>
       const nav = document.querySelector<HTMLElement>("#navigation")!;
       const toggle = document.querySelector<HTMLButtonElement>(".nav-toggle")!;
