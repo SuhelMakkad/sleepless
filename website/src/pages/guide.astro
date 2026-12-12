@@ -41,9 +41,9 @@ const topics = [
     Keep your MacBook awake with the lid closed and let it sleep when a timer ends or the battery runs low.
   </PageBanner>
 
-  <div class="wrap guide">
+  <div class="wrap guide" data-analytics-placement="guide">
     <nav aria-label="On this page">
-      <details open class="contents">
+      <details open class="contents" data-analytics-placement="guide_contents">
         <summary><List size={18} aria-hidden="true" />On this page<ChevronDown size={16} aria-hidden="true" /></summary>
         {topics.map(([id, label], index) => (
           <a href={`#${id}`} aria-current={index === 0 ? "location" : undefined}>{label}</a>
@@ -54,17 +54,17 @@ const topics = [
 
     <article>
       <section id="check-sleep">
-        <h2>How do I know my MacBook will stay awake?</h2>
+        <h2 data-analytics-section="check-sleep">How do I know my MacBook will stay awake?</h2>
         <p>Turn on <strong>Prevent Sleep</strong> in the Sleepless menu. A steaming cup in the menu bar confirms that your MacBook will stay awake when you close the lid. If the menu still says “Preventing sleep…”, macOS is applying the change.</p>
-        <TimerExample />
-        <details class="more">
+        <TimerExample surface="guide_timer" />
+        <details class="more" data-analytics-faq="check_sleep_setting">
           <summary>How does Sleepless check the setting?<ChevronDown size={17} aria-hidden="true" /></summary>
           <p>Sleepless reads the live <code>SleepDisabled</code> value from <code>IOPMrootDomain</code>. The saved value shown by <code>pmset -g</code> can change before macOS applies it. <a href={`${repo}/blob/main/Sources/SleeplessCore/SleepSetting.swift`}>See how the app checks for confirmation.</a></p>
         </details>
       </section>
 
       <section id="timers">
-        <h2><PixelArt kind="hourglass" />How do I set a sleep timer?</h2>
+        <h2 data-analytics-section="timers"><PixelArt kind="hourglass" />How do I set a sleep timer?</h2>
         <p>Under <strong>Keep Awake For</strong>, choose a preset or select <strong>Custom…</strong> for any duration from one minute to 24 hours. The timer starts when macOS confirms that sleep is disabled. The menu shows the end time.</p>
         <ul>
           <li>Choose a new duration under <strong>Reset Timer For</strong> to start over from now.</li>
@@ -81,10 +81,10 @@ const topics = [
       </section>
 
       <section id="timer-and-battery">
-        <h2><PixelArt kind="battery" />Which ends a session first, the timer or low battery?</h2>
+        <h2 data-analytics-section="timer-and-battery"><PixelArt kind="battery" />Which ends a session first, the timer or low battery?</h2>
         <p>Open <strong>Allow Sleep on Low Battery</strong> and select a cutoff. It’s off by default and only applies when your Mac is unplugged. If you’re also using a timer, your Mac can sleep when the timer ends or the battery reaches the cutoff, whichever happens first.</p>
         <p>Try a cutoff below to see how it changes a one-hour session.</p>
-        <BatteryExample />
+        <BatteryExample surface="guide_battery" />
         <table>
           <caption>One-hour timer with a <span data-cutoff-value>20%</span> cutoff</caption>
           <thead><tr><th scope="col">What happens</th><th scope="col">What Sleepless does</th></tr></thead>
@@ -101,7 +101,7 @@ const topics = [
             <tr><th scope="row">Your Mac is plugged in at <span data-cutoff-value>20%</span>.</th><td>Keeps the timer running on external power.</td></tr>
           </tbody>
         </table>
-        <details class="more">
+        <details class="more" data-analytics-faq="battery_already_low">
           <summary>What if the battery is already low?<ChevronDown size={17} aria-hidden="true" /></summary>
           <p>If you start a timer at or below the cutoff, Sleepless honors your choice. Monitoring resumes once you plug in or the battery charges three percentage points above the cutoff. Choosing a new cutoff that you’ve already reached allows sleep right away.</p>
           <p><a href={`${repo}#low-battery`}>Read the battery documentation</a> or <a href={`${repo}/blob/main/Sources/SleeplessCore/LowBattery.swift`}>inspect the threshold logic</a>.</p>
@@ -109,7 +109,7 @@ const topics = [
       </section>
 
       <section id="timer-ended">
-        <h2>Why is my Mac still awake after the timer ends?</h2>
+        <h2 data-analytics-section="timer-ended">Why is my Mac still awake after the timer ends?</h2>
         <aside class="warning">
           <TriangleAlert size={20} aria-hidden="true" />
           <div>
@@ -121,7 +121,7 @@ const topics = [
       </section>
 
       <section id="quit-and-restart">
-        <h2>Does quitting Sleepless restore normal sleep?</h2>
+        <h2 data-analytics-section="quit-and-restart">Does quitting Sleepless restore normal sleep?</h2>
         <p>Choose <strong>Allow Sleep and Quit</strong> to restore normal sleep. <strong>Quit Anyway</strong> leaves your Mac awake, cancels the timer, and stops battery monitoring. The sleep setting belongs to macOS and survives a restart.</p>
         <p>If Sleepless crashes during a timer, it remembers the deadline. At the next launch, the timer resumes. If the deadline has passed, the app tries to restore sleep immediately. <a href={`${repo}#timers`}>Read about timer recovery.</a></p>
       </section>

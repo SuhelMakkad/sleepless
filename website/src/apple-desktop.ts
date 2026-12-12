@@ -1,3 +1,5 @@
+import { trackDemo } from "./analytics";
+
 interface DesktopActions {
   sleepIsPrevented: () => boolean;
   allowSleep: () => void;
@@ -240,6 +242,7 @@ export function setupAppleDesktop(demo: HTMLElement, actions: DesktopActions) {
   find("[data-sleep]").addEventListener("click", () => {
     if (!actions.sleepIsPrevented()) {
       startSleep();
+      trackDemo("apple_menu", "mac_sleep", "slept");
       return;
     }
 
@@ -247,15 +250,24 @@ export function setupAppleDesktop(demo: HTMLElement, actions: DesktopActions) {
     prompt.hidden = false;
     closeMenu(false);
     find("[data-keep-awake]").focus({ preventScroll: true });
+    trackDemo("apple_menu", "mac_sleep", "blocked");
   });
 
   find("[data-allow-sleep]").addEventListener("click", () => {
     actions.allowSleep();
     startSleep();
+    trackDemo("apple_menu", "mac_sleep", "allowed_sleep");
   });
 
-  find("[data-keep-awake]").addEventListener("click", () => dismiss(true));
-  find("[data-wake]").addEventListener("click", () => dismiss(true));
+  find("[data-keep-awake]").addEventListener("click", () => {
+    dismiss(true);
+    trackDemo("apple_menu", "mac_sleep", "kept_awake");
+  });
+
+  find("[data-wake]").addEventListener("click", () => {
+    dismiss(true);
+    trackDemo("apple_menu", "mac_sleep", "woke");
+  });
 
   demo.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;

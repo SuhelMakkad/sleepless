@@ -1,7 +1,10 @@
 ---
 import QuickWidget from "./quick-widget.astro";
+
+interface Props { surface: "guide_timer" | "changelog_timer" }
+const { surface } = Astro.props;
 ---
-<figure class="timer-example" data-timer-example>
+<figure class="timer-example" data-timer-example={surface}>
   <QuickWidget hint={false} />
   <figcaption>
     <strong>Try the switch or set a timer</strong>
@@ -10,10 +13,11 @@ import QuickWidget from "./quick-widget.astro";
 </figure>
 
 <script>
+  import { trackDemo } from "../analytics";
   import { connectQuickWidget, timeFormat } from "../quick-widget";
 
-  const example = document.querySelector<HTMLElement>("[data-timer-example]");
-  if (example) {
+  document.querySelectorAll<HTMLElement>("[data-timer-example]").forEach((example) => {
+    const surface = example.dataset.timerExample === "guide_timer" ? "guide_timer" : "changelog_timer";
     const caption = example.querySelector("figcaption span")!;
     const initial = caption.textContent;
     let awake = true;
@@ -34,10 +38,16 @@ import QuickWidget from "./quick-widget.astro";
     }
 
     const render = connectQuickWidget(example, {
-      toggle: () => update(!awake),
-      chooseDuration: minutes => update(true, minutes),
+      toggle() {
+        update(!awake);
+        trackDemo(surface, "sleep_toggle", awake ? "prevent_sleep" : "allow_sleep");
+      },
+      chooseDuration(minutes) {
+        update(true, minutes);
+        trackDemo(surface, "timer", minutes ? "preset" : "no_timer");
+      },
     });
-  }
+  });
 </script>
 
 <style>

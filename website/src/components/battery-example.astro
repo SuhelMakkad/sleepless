@@ -1,7 +1,10 @@
 ---
 const cutoffs = [10, 20, 30, 40, 50];
+
+interface Props { surface: "guide_battery" | "changelog_battery" }
+const { surface } = Astro.props;
 ---
-<div class="battery-example" data-battery-example data-nosnippet>
+<div class="battery-example" data-battery-example={surface} data-nosnippet>
   <div class="battery-readout">
     <svg viewBox="0 0 44 24" width="48" height="28" fill="currentColor" aria-hidden="true">
       <rect x="1" y="1" width="37" height="22" rx="5" fill="none" stroke="currentColor" stroke-width="2" />
@@ -18,8 +21,10 @@ const cutoffs = [10, 20, 30, 40, 50];
 </div>
 
 <script>
-  const example = document.querySelector<HTMLElement>("[data-battery-example]");
-  if (example) {
+  import { trackDemo } from "../analytics";
+
+  document.querySelectorAll<HTMLElement>("[data-battery-example]").forEach((example) => {
+    const surface = example.dataset.batteryExample === "guide_battery" ? "guide_battery" : "changelog_battery";
     const choices = example.querySelectorAll("button");
     const output = example.querySelector("output")!;
     choices.forEach(button => {
@@ -28,9 +33,10 @@ const cutoffs = [10, 20, 30, 40, 50];
         example.style.setProperty("--charge", String(Number(button.value) / 100));
         output.textContent = `Cutoff at ${button.value}%`;
         example.dispatchEvent(new CustomEvent("cutoffchange", { detail: Number(button.value) }));
+        trackDemo(surface, "battery_cutoff", `${button.value}_percent`);
       });
     });
-  }
+  });
 </script>
 
 <style>

@@ -1,5 +1,6 @@
 import { connectQuickWidget, timeFormat } from "./quick-widget";
 import { setupAppleDesktop } from "./apple-desktop";
+import { trackDemo } from "./analytics";
 import { defaultPresets, durationLabel } from "./timer-presets";
 
 const demo = document.querySelector<HTMLElement>("#playground")!;
@@ -49,7 +50,8 @@ let presets = [...defaultPresets];
 let duration = 0;
 let until = 0;
 let threshold = "0";
-let afterConsent: (() => void) | undefined;
+type PermissionSurface = "hero_widget" | "menu_bar";
+let pendingPermission: { surface: PermissionSurface; apply: () => void } | undefined;
 
 function render(announce = true) {
   demo.dataset.awake = String(awake);
@@ -97,15 +99,20 @@ function clearTimer() {
   until = 0;
 }
 
-function toggleSleep() {
+function toggleSleep(surface: "hero_widget" | "menu_bar" | "desktop_widget" | "control_center") {
   running = true;
   awake = !awake;
   if (!awake) clearTimer();
 
   render();
+  trackDemo(surface, "sleep_toggle", awake ? "prevent_sleep" : "allow_sleep");
 }
 
-switches.forEach((control) => control.addEventListener("click", toggleSleep));
+switches.forEach((control) => {
+  const surface = control.closest("#sleepless-menu") ? "menu_bar"
+    : control.closest("#control-center") ? "control_center" : "desktop_widget";
+  control.addEventListener("click", () => toggleSleep(surface));
+});
 
 quickWidget.addEventListener("click", (event) => {
   if (!(event.target instanceof Element) || !event.target.closest("button")) return;
@@ -113,46 +120,60 @@ quickWidget.addEventListener("click", (event) => {
   appleDesktop.dismiss();
 });
 const renderWidget = connectQuickWidget(quickWidget, {
-  toggle: toggleSleep,
+  toggle: () => toggleSleep("hero_widget"),
   chooseDuration(minutes) {
     if (minutes) {
-      startTimer(minutes);
+      startTimer(minutes, "hero_widget", "preset");
     } else {
       clearTimer();
       running = true;
       awake = true;
       render();
+
+      trackDemo("hero_widget", "timer", "no_timer");
     }
   },
 });
 
-function withPermission(action: () => void) {
+function withPermission(surface: PermissionSurface, apply: () => void) {
   if (password.getAttribute("aria-pressed") === "true") {
-    action();
+    apply();
     return;
   }
 
-  afterConsent = action;
+  pendingPermission = { surface, apply };
   consent.showModal();
+  trackDemo(surface, "permission", "prompted");
 }
 
 element("[data-consent]").addEventListener("click", () => {
   password.setAttribute("aria-pressed", "true");
-  const apply = afterConsent;
-  afterConsent = undefined;
+  const pending = pendingPermission;
+  pendingPermission = undefined;
   consent.close();
 
-  apply?.();
+  if (!pending) return;
+
+  trackDemo(pending.surface, "permission", "accepted");
+  pending.apply();
 });
 
-function startTimer(minutes: number) {
-  withPermission(() => {
+consent.addEventListener("close", () => {
+  if (consent.open || !pendingPermission) return;
+
+  trackDemo(pendingPermission.surface, "permission", "dismissed");
+  pendingPermission = undefined;
+});
+
+function startTimer(minutes: number, surface: PermissionSurface, value: "preset" | "custom") {
+  withPermission(surface, () => {
     running = true;
     duration = minutes;
     until = Date.now() + minutes * 60_000;
     awake = true;
 
     render();
+    trackDemo(surface, "timer", value);
   });
 }
 
@@ -160,13 +181,14 @@ presetList.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
     "[data-minutes]",
   );
-  if (button) startTimer(Number(button.dataset.minutes));
+  if (button) startTimer(Number(button.dataset.minutes), "menu_bar", "preset");
 });
 
 element("[data-no-timer]").addEventListener("click", () => {
   clearTimer();
   render();
   element<HTMLButtonElement>(".menu-heading").focus();
+  trackDemo("menu_bar", "timer", "no_timer");
 });
 
 battery.addEventListener("change", () => {
@@ -176,10 +198,18 @@ battery.addEventListener("change", () => {
   const apply = () => {
     threshold = selected;
     render();
+    trackDemo("menu_bar", "battery_cutoff", selected === "0" ? "off" : `${selected}_percent`);
   };
 
   if (selected === "0") apply();
-  else withPermission(apply);
+  else withPermission("menu_bar", apply);
+});
+
+batteryMenu.panel.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.name !== "battery-mode") return;
+
+  trackDemo("battery_menu", "energy_mode", input.value.toLowerCase().replaceAll(" ", "_"));
 });
 
 password.addEventListener("click", () => {
@@ -191,13 +221,14 @@ password.addEventListener("click", () => {
     threshold = "0";
     render();
   }
+
+  trackDemo("menu_bar", "permission", enabled ? "enabled" : "disabled");
 });
 
 login.addEventListener("click", () => {
-  login.setAttribute(
-    "aria-pressed",
-    String(login.getAttribute("aria-pressed") !== "true"),
-  );
+  const enabled = login.getAttribute("aria-pressed") !== "true";
+  login.setAttribute("aria-pressed", String(enabled));
+  trackDemo("menu_bar", "launch_at_login", enabled ? "enabled" : "disabled");
 });
 
 demo.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((button) => {
@@ -211,6 +242,8 @@ demo.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((button) => {
     }
 
     dialog.showModal();
+    if (dialog === editPresets) trackDemo("menu_bar", "timer_presets", "opened");
+    else trackDemo("menu_bar", "timer", "custom_opened");
   });
 });
 
@@ -225,7 +258,7 @@ element<HTMLFormElement>("[data-custom-form]").addEventListener(
     const minutes = element<HTMLInputElement>('[name="minutes"]').valueAsNumber;
 
     element<HTMLDialogElement>("#custom-timer").close();
-    startTimer(minutes);
+    startTimer(minutes, "menu_bar", "custom");
   },
 );
 
@@ -233,6 +266,7 @@ presetInput.addEventListener("input", () => presetInput.setCustomValidity(""));
 element("[data-defaults]").addEventListener("click", () => {
   presetInput.value = defaultPresets.join(", ");
   presetInput.setCustomValidity("");
+  trackDemo("menu_bar", "timer_presets", "reset_to_defaults");
 });
 
 element<HTMLFormElement>("[data-presets-form]").addEventListener(
@@ -273,6 +307,7 @@ element<HTMLFormElement>("[data-presets-form]").addEventListener(
 
     render(false);
     editPresets.close();
+    trackDemo("menu_bar", "timer_presets", "saved");
   },
 );
 
@@ -286,6 +321,7 @@ function quit(keepAwake: boolean) {
   setBarMenu();
   render(false);
   element("[data-reopen]").focus();
+  trackDemo("menu_bar", "quit", keepAwake ? "keep_awake" : "allow_sleep");
 }
 
 element("[data-quit]").addEventListener("click", () => {
@@ -314,8 +350,9 @@ editControls.addEventListener("click", () => {
 });
 
 sizePicker.addEventListener("change", () => {
-  controlCenter.panel.dataset.size =
-    sizePicker.querySelector<HTMLInputElement>(":checked")!.value;
+  const size = sizePicker.querySelector<HTMLInputElement>(":checked")!.value;
+  controlCenter.panel.dataset.size = size;
+  trackDemo("control_center", "tile_size", size);
 });
 
 const appleDesktop = setupAppleDesktop(demo, {
@@ -329,6 +366,8 @@ const appleDesktop = setupAppleDesktop(demo, {
 });
 
 function setBarMenu(next?: typeof cupMenu) {
+  const opened = next !== openBarMenu;
+
   if (openBarMenu) {
     openBarMenu.panel.hidden = true;
     openBarMenu.trigger.setAttribute("aria-expanded", "false");
@@ -348,9 +387,15 @@ function setBarMenu(next?: typeof cupMenu) {
   next.panel.hidden = false;
   next.trigger.setAttribute("aria-expanded", "true");
   next.panel.querySelector<HTMLElement>("[data-toggle], input:checked")?.focus({ preventScroll: true });
+
+  if (opened && next === cupMenu) trackDemo("menu_bar", "preview_open", "opened");
+  if (opened && next === controlCenter) trackDemo("control_center", "preview_open", "opened");
+  if (opened && next === batteryMenu) trackDemo("battery_menu", "preview_open", "opened");
 }
 
 function openSleepless() {
+  if (!running) trackDemo("menu_bar", "reopen", "opened");
+
   running = true;
   render(false);
   setBarMenu(cupMenu);
@@ -366,6 +411,7 @@ previewOptions.forEach((button) => {
       appleDesktop.dismiss();
       setBarMenu();
       element<HTMLButtonElement>(".desktop-widget").focus({ preventScroll: true });
+      trackDemo("desktop_widget", "preview_open", "opened");
     }
   });
 });
